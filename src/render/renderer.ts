@@ -82,9 +82,11 @@ export function renderScene(
   ctx.save()
   ctx.translate(viewport.w / 2 + view.panX, viewport.h / 2 + view.panY)
   ctx.scale(view.scale, view.scale)
-  ctx.rotate(Math.PI / 4)
-  // 压扁：菱形宽高比 = DIAMOND_ASPECT:1（组件在屏幕空间绘制，不受此变换影响）
+  // canvas 变换后调用先生效：先 scale(1,K) 再 rotate，才等价于「旋转后压扁屏幕 y」，
+  // 格子仍是上下左右四个顶点的菱形，只是水平对角线 : 垂直对角线 = DIAMOND_ASPECT : 1。
+  // 反过来写会先压扁世界坐标成矩形再旋转 45°，得到斜置长方形。
   ctx.scale(1, Y_SQUEEZE)
+  ctx.rotate(Math.PI / 4)
 
   // 网格底盘
   ctx.fillStyle = COLORS.plate
