@@ -3,7 +3,7 @@
  * 与画布实时渲染同源 → 视觉一致性（F-8）由结构保证，而非靠人工对齐
  */
 import Taro from '@tarojs/taro'
-import { CELL } from '../core/coords'
+import { CELL, Y_SQUEEZE } from '../core/coords'
 import { LayoutDoc } from '../core/model'
 import { renderScene } from '../render/renderer'
 import { getSprite, loadSprites } from '../render/spriteLoader'
@@ -29,11 +29,11 @@ export interface ExportSize {
   sceneH: number
 }
 
-/** 导出尺寸：完整菱形底盘外接方形 + 四周留白 + 底部声明条 */
+/** 导出尺寸：完整菱形底盘外接矩形（宽度取对角线、高度按宽高比压扁）+ 四周留白 + 底部声明条 */
 export function measureExport(gridN: number): ExportSize {
   const span = gridN * EXPORT_CELL * Math.SQRT2
   const sceneW = Math.ceil(span + PADDING * 2)
-  const sceneH = Math.ceil(span + PADDING * 2)
+  const sceneH = Math.ceil(span * Y_SQUEEZE + PADDING * 2)
   return { width: sceneW, height: sceneH + FOOTER_H, sceneW, sceneH }
 }
 

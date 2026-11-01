@@ -30,13 +30,20 @@ export const SCALE_MAX = 3
 
 const SQRT2 = Math.SQRT2
 
-/** 世界 → 旋转前的屏幕（正方形旋转 45°，屏幕上的菱形） */
+/** 网格菱形的宽高比（屏幕宽度 : 高度）。正方形旋转 45° 为 1:1；游戏内实测约 1.43:1 */
+export const DIAMOND_ASPECT = 1.43
+
+/** 屏幕 y 方向压缩系数：让菱形变扁变宽 */
+export const Y_SQUEEZE = 1 / DIAMOND_ASPECT
+
+/** 世界 → 屏幕（正方形旋转 45° 后再按宽高比压扁，屏幕上的菱形） */
 export function rotate45(x: number, y: number): Point {
-  return { x: (x - y) / SQRT2, y: (x + y) / SQRT2 }
+  return { x: (x - y) / SQRT2, y: (((x + y) / SQRT2) * Y_SQUEEZE) }
 }
 
 export function unrotate45(x: number, y: number): Point {
-  return { x: (x + y) / SQRT2, y: (y - x) / SQRT2 }
+  const sy = y / Y_SQUEEZE
+  return { x: (x + sy) / SQRT2, y: (sy - x) / SQRT2 }
 }
 
 export function screenToWorld(px: number, py: number, view: ViewTransform, viewport: Size): Point {
@@ -115,7 +122,8 @@ export function clampScaleRubber(raw: number): number {
 export function clampPan(view: ViewTransform, viewport: Size, gridN: number): ViewTransform {
   const span = gridN * CELL * view.scale
   const halfW = span / SQRT2
-  const halfH = span / SQRT2
+  // 菱形被压扁后，纵向外接框只有 1/1.43
+  const halfH = (span / SQRT2) * Y_SQUEEZE
   const marginX = viewport.w / 2 + halfW * 0.5
   const marginY = viewport.h / 2 + halfH * 0.5
   return {

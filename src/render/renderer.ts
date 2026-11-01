@@ -4,7 +4,7 @@
  */
 import { Cell, COMP_SPECS, CompType, LayoutDoc, cellKey, displayName } from '../core/model'
 import { computeMaskCells } from '../core/mask'
-import { CELL, Size, ViewTransform, compCenterWorld, worldToScreen } from '../core/coords'
+import { CELL, Size, ViewTransform, Y_SQUEEZE, compCenterWorld, worldToScreen } from '../core/coords'
 import { COLORS, FONT_FAMILY } from './theme'
 import { drawIcon } from './sprites'
 
@@ -83,6 +83,8 @@ export function renderScene(
   ctx.translate(viewport.w / 2 + view.panX, viewport.h / 2 + view.panY)
   ctx.scale(view.scale, view.scale)
   ctx.rotate(Math.PI / 4)
+  // 压扁：菱形宽高比 = DIAMOND_ASPECT:1（组件在屏幕空间绘制，不受此变换影响）
+  ctx.scale(1, Y_SQUEEZE)
 
   // 网格底盘
   ctx.fillStyle = COLORS.plate
@@ -249,16 +251,17 @@ function drawCompVisual(
   if (img) {
     // 占格菱形的屏幕外接方框宽度
     const blockW = ((spec.w + spec.h) * CELL * Math.SQRT2) / 2 * scale
-    // 单格菱形的屏幕宽度：贴地深度按单格计算，3×3/2×2 组件不会额外下沉
+    // 单格菱形的屏幕尺寸：贴地深度按单格计算，3×3/2×2 组件不会额外下沉
     const cellW = CELL * Math.SQRT2 * scale
+    const cellH = cellW * Y_SQUEEZE
     const baseFrac = SPRITE_BASE_W[type] || 1
     // 未压缩时的图片宽度：底面宽度 = 格块宽度 × 贴合比例
     const naturalW = (blockW * (SPRITE_FILL[type] || 1)) / baseFrac
     // 横向压缩只影响宽度；高度仍按未压缩宽度计算 → 降宽不降高
     const imgW = naturalW * (SPRITE_WIDTH_SCALE[type] || 1)
     const imgH = naturalW * (img.height / img.width)
-    // 统一纵向落位：底面中心下移 1/6 单格宽度 → 距网格下两边约 1/3 格单位
-    const baseCenterY = pt.y + cellW * BASE_OFFSET_FRAC
+    // 统一纵向落位：底面中心下移 1/6 单格高度 → 距网格下两边约 1/3 格单位
+    const baseCenterY = pt.y + cellH * BASE_OFFSET_FRAC
     // 图片底部即底面菱形底端，底面中心在其上方 底面宽度/4 处
     const bottom = baseCenterY + (imgW * baseFrac) / 4
     ctx.drawImage(img, pt.x - imgW / 2, bottom - imgH, imgW, imgH)
