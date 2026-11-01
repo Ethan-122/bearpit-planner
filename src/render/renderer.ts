@@ -46,11 +46,19 @@ const SPRITE_BASE_W: Record<CompType, number> = {
   water: 0.938,
 }
 const SPRITE_FILL: Record<CompType, number> = {
-  pit: 0.76,
-  flag: 0.462,
+  pit: 0.722,
+  flag: 0.508,
   town: 0.7,
   mountain: 1.15,
   water: 1.15,
+}
+/** 组件在屏幕空间的额外偏移（占所在格块外接宽度的比例）：用于贴合方向的微调 */
+const SPRITE_OFFSET: Record<CompType, { x: number; y: number }> = {
+  pit: { x: 0.03, y: 0.03 },
+  flag: { x: 0, y: 0 },
+  town: { x: 0, y: 0 },
+  mountain: { x: 0, y: 0 },
+  water: { x: 0, y: 0 },
 }
 /** 构图横向压缩：只压宽度、保持高度 → 山/水向内收一点，视觉更紧凑 */
 const SPRITE_WIDTH_SCALE: Record<CompType, number> = {
@@ -263,10 +271,12 @@ function drawCompVisual(
     const imgW = naturalW * (SPRITE_WIDTH_SCALE[type] || 1)
     const imgH = naturalW * (img.height / img.width)
     // 统一纵向落位：底面中心下移 1/6 单格高度 → 距网格下两边约 1/3 格单位
-    const baseCenterY = pt.y + cellH * BASE_OFFSET_FRAC
+    const offset = SPRITE_OFFSET[type] || { x: 0, y: 0 }
+    const baseCenterX = pt.x + blockW * offset.x
+    const baseCenterY = pt.y + cellH * BASE_OFFSET_FRAC + blockW * offset.y
     // 图片底部即底面菱形底端，底面中心在其上方 底面宽度/4 处
     const bottom = baseCenterY + (imgW * baseFrac) / 4
-    ctx.drawImage(img, pt.x - imgW / 2, bottom - imgH, imgW, imgH)
+    ctx.drawImage(img, baseCenterX - imgW / 2, bottom - imgH, imgW, imgH)
     return
   }
   const iconSize = Math.min(spec.w, spec.h) * CELL * scale * 0.78
