@@ -49,8 +49,8 @@ const SPRITE_FILL: Record<CompType, number> = {
   pit: 0.722,
   flag: 0.508,
   town: 0.7,
-  mountain: 1.15,
-  water: 1.15,
+  mountain: 1.035,
+  water: 1.035,
 }
 /** 组件在屏幕空间的额外偏移（占所在格块外接宽度的比例）：用于贴合方向的微调 */
 const SPRITE_OFFSET: Record<CompType, { x: number; y: number }> = {
