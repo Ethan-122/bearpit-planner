@@ -1,0 +1,338 @@
+/**
+ * 场景渲染 —— 画布实时渲染与图片导出共用同一函数（F-8 一致性的结构保障）
+ * 绘制顺序：背景 → 网格底盘 → 势力蒙版 → 网格线 → 中心格 → 组件实体 → 选中/预览 → 图标与名称（水平正向）
+ */
+import { Cell, COMP_SPECS, CompType, LayoutDoc, cellKey, displayName } from '../core/model'
+import { computeMaskCells } from '../core/mask'
+import { CELL, Size, ViewTransform, compCenterWorld, worldToScreen } from '../core/coords'
+import { COLORS, FONT_FAMILY } from './theme'
+import { drawIcon } from './sprites'
+
+export interface DragPreview {
+  type: CompType
+  c: number
+  r: number
+  valid: boolean
+}
+
+export interface Scene {
+  doc: LayoutDoc
+  view: ViewTransform
+  selectionId?: string | null
+  preview?: DragPreview | null
+  /** 点空格子时的目标格高亮（与气泡同格） */
+  focusCell?: Cell | null
+}
+
+export interface RenderOptions {
+  /** false 时跳过选中框与拖拽预览（导出用） */
+  interactive?: boolean
+  /** 取组件美术图片；未就绪时返回 null，退回矢量图标 */
+  sprite?: (type: CompType) => any
+}
+
+/**
+ * 组件图片落位规则
+ * 网格是正方形旋转 45° 后的菱形。组件素材底面也是菱形，按底面宽度占比反推
+ * 图片宽度，使底面中心对准格子中心，底边落在格子前沿附近。
+ * SPRITE_BASE_W = 素材底面宽度占图片宽度的比例（逐张量过像素）
+ * SPRITE_FILL   = 希望底面宽度占格块宽度的比例（1 = 完全贴合格块宽度）
+ */
+const SPRITE_BASE_W: Record<CompType, number> = {
+  pit: 0.965,
+  flag: 0.86,
+  town: 1.0,
+  mountain: 0.992,
+  water: 0.938,
+}
+const SPRITE_FILL: Record<CompType, number> = {
+  pit: 0.95,
+  flag: 0.42,
+  town: 0.7,
+  mountain: 1.15,
+  water: 1.15,
+}
+/** 构图横向压缩：只压宽度、保持高度 → 山/水向内收一点，视觉更紧凑 */
+const SPRITE_WIDTH_SCALE: Record<CompType, number> = {
+  pit: 1,
+  flag: 1,
+  town: 1,
+  mountain: 0.9,
+  water: 0.9,
+}
+/** 组件底面中心相对格块中心的统一下移量（占单格菱形屏幕宽度的比例）。
+ *  取 1/6：底面到下两边约 1/3 网格单位。按单格计算（与占格数无关），
+ *  这样 3×3 熊坑与 1×1 组件具有相同的贴地深度。 */
+const BASE_OFFSET_FRAC = 1 / 6
+export function renderScene(
+  ctx: any,
+  scene: Scene,
+  viewport: Size,
+  opts: RenderOptions = {},
+): void {
+  const interactive = opts.interactive !== false
+  const { doc, view } = scene
+  const n = doc.gridN
+  const half = (n * CELL) / 2
+
+  ctx.save()
+  ctx.fillStyle = COLORS.canvasBg
+  ctx.fillRect(0, 0, viewport.w, viewport.h)
+
+  ctx.save()
+  ctx.translate(viewport.w / 2 + view.panX, viewport.h / 2 + view.panY)
+  ctx.scale(view.scale, view.scale)
+  ctx.rotate(Math.PI / 4)
+
+  // 网格底盘
+  ctx.fillStyle = COLORS.plate
+  ctx.fillRect(-half, -half, n * CELL, n * CELL)
+
+  // 势力范围（组件图层下方，集合去重 → 重叠不加深）
+  if (doc.showMask) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(-half, -half, n * CELL, n * CELL)
+    ctx.clip()
+
+    const covered = computeMaskCells(doc)
+    ctx.fillStyle = COLORS.maskFill
+    ctx.globalAlpha = COLORS.maskFillAlpha
+    covered.forEach((key) => {
+      const parts = key.split(',')
+      const c = Number(parts[0])
+      const r = Number(parts[1])
+      ctx.fillRect(-half + c * CELL, -half + r * CELL, CELL, CELL)
+    })
+    // 总势力范围外轮廓：只描「邻居未被覆盖」的那些边。
+    // 多面旗帜重叠时，重叠区内部不会出现线，视觉上是整块势力范围的一个外框。
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = COLORS.maskStroke
+    ctx.lineWidth = 1.5 / view.scale
+    ctx.beginPath()
+    covered.forEach((key) => {
+      const parts = key.split(',')
+      const c = Number(parts[0])
+      const r = Number(parts[1])
+      const x = -half + c * CELL
+      const y = -half + r * CELL
+      const has = (cc: number, rr: number) => covered.has(cellKey(cc, rr))
+      if (!has(c, r - 1)) {
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + CELL, y)
+      }
+      if (!has(c, r + 1)) {
+        ctx.moveTo(x, y + CELL)
+        ctx.lineTo(x + CELL, y + CELL)
+      }
+      if (!has(c - 1, r)) {
+        ctx.moveTo(x, y)
+        ctx.lineTo(x, y + CELL)
+      }
+      if (!has(c + 1, r)) {
+        ctx.moveTo(x + CELL, y)
+        ctx.lineTo(x + CELL, y + CELL)
+      }
+    })
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  // 网格线
+  ctx.strokeStyle = COLORS.gridLine
+  ctx.lineWidth = 1 / view.scale
+  ctx.beginPath()
+  for (let i = 0; i <= n; i++) {
+    ctx.moveTo(-half + i * CELL, -half)
+    ctx.lineTo(-half + i * CELL, half)
+    ctx.moveTo(-half, -half + i * CELL)
+    ctx.lineTo(half, -half + i * CELL)
+  }
+  ctx.stroke()
+
+  // 底盘边框
+  ctx.strokeStyle = COLORS.plateBorder
+  ctx.lineWidth = 2 / view.scale
+  ctx.strokeRect(-half, -half, n * CELL, n * CELL)
+
+  // 中心格高亮
+  const centerIdx = Math.floor((n - 1) / 2)
+  ctx.fillStyle = COLORS.centerCell
+  ctx.fillRect(-half + centerIdx * CELL, -half + centerIdx * CELL, CELL, CELL)
+  ctx.strokeStyle = COLORS.centerStroke
+  ctx.lineWidth = 2 / view.scale
+  ctx.strokeRect(-half + centerIdx * CELL, -half + centerIdx * CELL, CELL, CELL)
+
+  // 组件实体不再铺底层色块，由组件美术图片直接呈现（图片为透明背景 PNG）
+
+  if (interactive) {
+    // 点空格子时的目标格高亮（方框 + 浅色填充）
+    if (scene.focusCell) {
+      const fc = scene.focusCell
+      ctx.save()
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.18)'
+      ctx.fillRect(-half + fc.c * CELL, -half + fc.r * CELL, CELL, CELL)
+      ctx.strokeStyle = COLORS.selection
+      ctx.lineWidth = 2.5 / view.scale
+      ctx.strokeRect(-half + fc.c * CELL + 1, -half + fc.r * CELL + 1, CELL - 2, CELL - 2)
+      ctx.restore()
+    }
+
+    // 选中高亮
+    const selected = doc.comps.find((comp) => comp.id === scene.selectionId)
+    if (selected) {
+      const spec = COMP_SPECS[selected.type]
+      ctx.strokeStyle = COLORS.selection
+      ctx.lineWidth = 3 / view.scale
+      ctx.strokeRect(
+        -half + selected.c * CELL + 1,
+        -half + selected.r * CELL + 1,
+        spec.w * CELL - 2,
+        spec.h * CELL - 2,
+      )
+    }
+
+    // 拖拽预览
+    if (scene.preview) {
+      const p = scene.preview
+      const spec = COMP_SPECS[p.type]
+      ctx.fillStyle = p.valid ? COLORS.previewOk : COLORS.previewBad
+      ctx.fillRect(-half + p.c * CELL, -half + p.r * CELL, spec.w * CELL, spec.h * CELL)
+    }
+  }
+
+  ctx.restore()
+
+  // 组件美术：屏幕空间、水平正向（不随网格旋转）
+  // 按屏幕 y 升序绘制（越靠下越后画），避免下方建筑被上方旗帜压住
+  const sprite = opts.sprite
+  const items = doc.comps.map((comp) => {
+    const center = compCenterWorld(comp, n)
+    return { comp, pt: worldToScreen(center.x, center.y, view, viewport) }
+  })
+  items.sort((a, b) => a.pt.y - b.pt.y)
+  items.forEach((item) => {
+    drawCompVisual(ctx, item.comp.type, COMP_SPECS[item.comp.type], item.pt, view.scale, sprite)
+  })
+
+  if (interactive && scene.preview) {
+    const p = scene.preview
+    const spec = COMP_SPECS[p.type]
+    const center = compCenterWorld({ type: p.type, c: p.c, r: p.r }, n)
+    const pt = worldToScreen(center.x, center.y, view, viewport)
+    ctx.save()
+    ctx.globalAlpha = 0.62
+    drawCompVisual(ctx, p.type, spec, pt, view.scale, sprite)
+    ctx.restore()
+  }
+
+  // 城镇名称：所有组件之后单独一遍，保证在任何图形之上（气泡允许遮挡建筑）
+  items.forEach((item) => {
+    if (item.comp.type === 'town') drawTownName(ctx, item.comp, COMP_SPECS.town.w, item.pt, view.scale)
+  })
+
+  ctx.restore()
+}
+
+/**
+ * 画一个组件：有图片则按底面嵌入格块的比例等比缩放绘制，否则退回矢量图标。
+ */
+function drawCompVisual(
+  ctx: any,
+  type: CompType,
+  spec: { w: number; h: number },
+  pt: { x: number; y: number },
+  scale: number,
+  sprite: ((type: CompType) => any) | undefined,
+): void {
+  const img = sprite ? sprite(type) : null
+  if (img) {
+    // 占格菱形的屏幕外接方框宽度
+    const blockW = ((spec.w + spec.h) * CELL * Math.SQRT2) / 2 * scale
+    // 单格菱形的屏幕宽度：贴地深度按单格计算，3×3/2×2 组件不会额外下沉
+    const cellW = CELL * Math.SQRT2 * scale
+    const baseFrac = SPRITE_BASE_W[type] || 1
+    // 未压缩时的图片宽度：底面宽度 = 格块宽度 × 贴合比例
+    const naturalW = (blockW * (SPRITE_FILL[type] || 1)) / baseFrac
+    // 横向压缩只影响宽度；高度仍按未压缩宽度计算 → 降宽不降高
+    const imgW = naturalW * (SPRITE_WIDTH_SCALE[type] || 1)
+    const imgH = naturalW * (img.height / img.width)
+    // 统一纵向落位：底面中心下移 1/6 单格宽度 → 距网格下两边约 1/3 格单位
+    const baseCenterY = pt.y + cellW * BASE_OFFSET_FRAC
+    // 图片底部即底面菱形底端，底面中心在其上方 底面宽度/4 处
+    const bottom = baseCenterY + (imgW * baseFrac) / 4
+    ctx.drawImage(img, pt.x - imgW / 2, bottom - imgH, imgW, imgH)
+    return
+  }
+  const iconSize = Math.min(spec.w, spec.h) * CELL * scale * 0.78
+  if (iconSize > 6) drawIcon(ctx, type, pt.x, pt.y, iconSize)
+}
+
+/** 城镇名称：始终排在组件中心（气泡压在建筑上也优先显示） */
+function drawTownName(
+  ctx: any,
+  comp: { type: CompType; name?: string },
+  wCells: number,
+  pt: { x: number; y: number },
+  scale: number,
+): void {
+  const text = displayName(comp as any)
+  const fontSize = Math.max(8, CELL * 0.34 * scale)
+  const maxWidth = wCells * CELL * scale * 0.86
+  ctx.font = `${fontSize}px ${FONT_FAMILY}`
+
+  // 按宽度断行，最多 2 行（上限 8 字通常一行 4 字）
+  const lines: string[] = []
+  let line = ''
+  for (const ch of text) {
+    const test = line + ch
+    if (lines.length < 1 && line.length > 0 && ctx.measureText(test).width > maxWidth) {
+      lines.push(line)
+      line = ch
+    } else {
+      line = test
+    }
+  }
+  lines.push(line)
+  const shownLines = lines.slice(0, 2)
+
+  const lineH = fontSize * 1.15
+  const paddingX = fontSize * 0.3
+  const paddingY = fontSize * 0.22
+  const textWidth = Math.max(...shownLines.map((l) => ctx.measureText(l).width))
+  const boxW = Math.min(textWidth + paddingX * 2, maxWidth)
+  const boxH = shownLines.length * lineH + paddingY * 2
+
+  // 始终垂直居中于组件中心
+  const boxTop = pt.y - boxH / 2
+  ctx.save()
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)'
+  roundedRect(ctx, pt.x - boxW / 2, boxTop, boxW, boxH, fontSize * 0.35)
+  ctx.fill()
+  ctx.fillStyle = COLORS.textOnDark
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const startY = boxTop + paddingY + lineH / 2
+  shownLines.forEach((l, i) => {
+    ctx.fillText(l, pt.x, startY + i * lineH)
+  })
+  ctx.restore()
+}
+
+function roundedRect(
+  ctx: any,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + w, y, x + w, y + h, radius)
+  ctx.arcTo(x + w, y + h, x, y + h, radius)
+  ctx.arcTo(x, y + h, x, y, radius)
+  ctx.arcTo(x, y, x + w, y, radius)
+  ctx.closePath()
+}

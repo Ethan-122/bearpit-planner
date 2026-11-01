@@ -1,0 +1,75 @@
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(15, 23, 42, 0.32);
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+  border-radius: 24rpx 24rpx 0 0;
+  background: #ffffff;
+
+  &__title {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 24rpx;
+  }
+
+  &__label {
+    font-size: 26rpx;
+    color: #334155;
+  }
+
+  &__grids {
+    display: flex;
+    margin-top: 12rpx;
+  }
+
+  &__grid {
+    flex: 1;
+    height: 80rpx;
+    margin: 0 6rpx;
+    border-radius: 12rpx;
+    background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &--active {
+      background: rgba(14, 165, 233, 0.16);
+      border: 2rpx solid #0ea5e9;
+    }
+  }
+
+  &__grid-text {
+    font-size: 24rpx;
+    color: #334155;
+  }
+
+  &__close {
+    margin-top: 28rpx;
+    height: 88rpx;
+    border-radius: 14rpx;
+    background: #0ea5e9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__close-text {
+    font-size: 28rpx;
+    color: #ffffff;
+    font-weight: 600;
+  }
+}

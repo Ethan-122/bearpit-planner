@@ -1,0 +1,756 @@
+import { useEffect, useRef, useState } from 'react'
+import { Canvas, View, Text, Image } from '@tarojs/components'
+import Taro from '@tarojs/taro'
+import {
+  CELL,
+  Point,
+  ViewTransform,
+  cellCenter,
+  clampPan,
+  clampScale,
+  clampScaleRubber,
+  rotate45,
+  screenToCell,
+  screenToWorld,
+  worldToScreen,
+  zoomAt,
+} from '../../core/coords'
+import { Cell, CompType, LayoutDoc, compAt, createDefaultDoc } from '../../core/model'
+import { validatePlacement } from '../../core/rules'
+import { GestureMachine } from '../../core/gesture'
+import { DragPreview, renderScene } from '../../render/renderer'
+import { getSprite, loadSprites } from '../../render/spriteLoader'
+import { LayoutStore } from '../../store/store'
+import { SaveStatus, createAutoSaver, loadLocal } from '../../services/storage'
+import { buildExportImage, saveToAlbum } from '../../services/exporter'
+import TopBar from '../../components/TopBar'
+import Toolbar from '../../components/Toolbar'
+import PlacePalette from '../../components/PlacePalette'
+import NameDialog from '../../components/NameDialog'
+import SettingsSheet from '../../components/SettingsSheet'
+import GuideSheet from '../../components/GuideSheet'
+import './index.scss'
+
+const GUIDE_SEEN_KEY = 'bearpit_guide_seen'
+
+interface DragState {
+  id: string
+  type: CompType
+  offsetC: number
+  offsetR: number
+  cell: Cell
+  valid: boolean
+}
+
+export default function Index() {
+  const storeRef = useRef<LayoutStore | null>(null)
+  if (!storeRef.current) {
+    const loaded = loadLocal()
+    storeRef.current = new LayoutStore(loaded || createDefaultDoc())
+  }
+  const store = storeRef.current
+
+  const viewRef = useRef<ViewTransform>({ scale: 1, panX: 0, panY: 0 })
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 375, h: 667 })
+  const canvasRectRef = useRef({ left: 0, top: 0, width: 0, height: 0 })
+  const canvasNodeRef = useRef<any>(null)
+  const dprRef = useRef(1)
+  const ctxRef = useRef<any>(null)
+  const spriteGetterRef = useRef<((type: CompType) => any) | null>(null)
+  const previewRef = useRef<DragPreview | null>(null)
+  const dragRef = useRef<DragState | null>(null)
+  const pinchRef = useRef<{ scale0: number; worldMidX: number; worldMidY: number } | null>(null)
+  const lastSavedDocRef = useRef<LayoutDoc | null>(store.doc)
+
+  const [tick, setTick] = useState(0)
+  const [entered, setEntered] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(false)
+  const pendingRef = useRef<Cell | null>(null)
+  const [pendingCell, setPendingState] = useState<Cell | null>(null)
+  const setPending = (c: Cell | null) => {
+    pendingRef.current = c
+    setPendingState(c)
+    if (c) {
+      const type = pendingTypeRef.current
+      if (type) {
+        const check = validatePlacement(store.doc, type, c)
+        previewRef.current = { type, c: c.c, r: c.r, valid: check.ok }
+      }
+    } else {
+      pendingTypeRef.current = null
+      setPendingTypeState(null)
+      previewRef.current = null
+    }
+  }
+  const pendingTypeRef = useRef<CompType | null>(null)
+  const [pendingType, setPendingTypeState] = useState<CompType | null>(null)
+  const [nameTargetId, setNameTargetId] = useState<string | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const [exporting, setExporting] = useState(false)
+  const [exportPreview, setExportPreview] = useState<string | null>(null)
+
+  const saverRef = useRef<ReturnType<typeof createAutoSaver> | null>(null)
+  if (!saverRef.current) saverRef.current = createAutoSaver(setSaveStatus)
+
+  const lastTapRef = useRef<{ x: number; y: number; cell: Cell | null } | null>(null)
+  /** 记录最后一次原始触点：t.x/t.y 与 clientX/clientY 两种口径并存，用于自检对比 */
+  const basisRef = useRef<{ tx: number; ty: number; cx: number; cy: number } | null>(null)
+  /** 临时自检层：把触控点、命中格、视口/位图尺寸画到画布上，用于定位坐标偏差来源 */
+  /** 坐标问题已定位并修复，正式预览时关闭；若偏移复现，把它改回 true 即可看到双层十字与参数 */
+  const DEBUG_TAP = false
+
+  const drawDebug = (ctx: any) => {
+    const t = lastTapRef.current
+    const v = viewRef.current
+    const s = sizeRef.current
+    const canvas = canvasNodeRef.current
+    ctx.save()
+    const b = basisRef.current
+    if (b) {
+      const rect = canvasRectRef.current
+      const lx = b.cx - rect.left
+      const ly = b.cy - rect.top
+      // 蓝十字 = 顾问口径 clientX/Y − 布局框
+      ctx.strokeStyle = '#2563eb'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(lx - 10, ly)
+      ctx.lineTo(lx + 10, ly)
+      ctx.moveTo(lx, ly - 10)
+      ctx.lineTo(lx, ly + 10)
+      ctx.stroke()
+    }
+    if (t) {
+      // 洋红十字 = 手指实际落点（画布坐标）
+      ctx.strokeStyle = '#e11d48'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(t.x - 10, t.y)
+      ctx.lineTo(t.x + 10, t.y)
+      ctx.moveTo(t.x, t.y - 10)
+      ctx.lineTo(t.x, t.y + 10)
+      ctx.stroke()
+      if (t.cell) {
+        const wpt = cellCenter(t.cell, store.doc.gridN)
+        const pt = worldToScreen(wpt.x, wpt.y, v, s)
+        // 青十字 = 命中格中心
+        ctx.strokeStyle = '#0891b2'
+        ctx.beginPath()
+        ctx.moveTo(pt.x - 12, pt.y)
+        ctx.lineTo(pt.x + 12, pt.y)
+        ctx.moveTo(pt.x, pt.y - 12)
+        ctx.lineTo(pt.x, pt.y + 12)
+        ctx.stroke()
+      }
+    }
+    const dpr = dprRef.current
+    const bw = canvas ? canvas.width : 0
+    const bh = canvas ? canvas.height : 0
+    const lines = [
+      `vpt ${s.w.toFixed(1)}x${s.h.toFixed(1)}  dpr ${dpr}`,
+      `bmp ${bw}x${bh}  ratio ${(bw / (s.w * dpr || 1)).toFixed(3)} ${(bh / (s.h * dpr || 1)).toFixed(3)}`,
+      `sc ${v.scale.toFixed(3)}  pan ${v.panX.toFixed(1)},${v.panY.toFixed(1)}`,
+      t ? `tap ${t.x.toFixed(1)},${t.y.toFixed(1)}  cell ${t.cell ? t.cell.c + ',' + t.cell.r : 'null'}` : 'tap -',
+      b ? `raw x,y ${b.tx},${b.ty}  c ${b.cx},${b.cy}  rect ${canvasRectRef.current.left},${canvasRectRef.current.top}` : 'raw -',
+    ]
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)'
+    ctx.fillRect(0, 0, 320, lines.length * 15 + 10)
+    ctx.fillStyle = '#f8fafc'
+    ctx.font = '11px sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    lines.forEach((l, i) => ctx.fillText(l, 6, 5 + i * 15))
+    ctx.restore()
+  }
+
+  const draw = () => {
+    const ctx = ctxRef.current
+    if (!ctx) return
+    // 虚影出现后，空格高亮不再显示，避免抢夺注意力
+    const focus = pendingTypeRef.current ? null : pendingRef.current
+    renderScene(
+      ctx,
+      {
+        doc: store.doc,
+        view: viewRef.current,
+        selectionId: store.selectedId,
+        preview: previewRef.current,
+        focusCell: focus,
+      },
+      sizeRef.current,
+      { sprite: spriteGetterRef.current || undefined },
+    )
+    if (DEBUG_TAP) drawDebug(ctx)
+  }
+
+  const refresh = () => {
+    draw()
+    setTick((t) => t + 1)
+  }
+
+  const toast = (message?: string) => {
+    if (!message) return
+    Taro.showToast({ title: message, icon: 'none', duration: 1800 })
+  }
+
+  /**
+   * 用布局框尺寸同步画布：位图尺寸必须与 CSS 显示尺寸成 dpr 比例，
+   * 否则画面会被纵向/横向拉伸，导致「画出来的格子」与「手指碰到的格子」错位。
+   */
+  const applyCanvasSize = (w: number, h: number): boolean => {
+    if (w <= 0 || h <= 0) return false
+    sizeRef.current = { w, h }
+    const canvas = canvasNodeRef.current
+    if (!canvas) return false
+    const dpr = dprRef.current
+    const bw = Math.floor(w * dpr)
+    const bh = Math.floor(h * dpr)
+    const resized = canvas.width !== bw || canvas.height !== bh
+    if (canvas.width !== bw) canvas.width = bw
+    if (canvas.height !== bh) canvas.height = bh
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return false
+    // 修改 width/height 会重置上下文的变换矩阵，必须重新设置
+    if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    else {
+      if (ctx.resetTransform) ctx.resetTransform()
+      ctx.scale(dpr, dpr)
+    }
+    ctxRef.current = ctx
+    return resized
+  }
+
+  /** 重新测量画布布局框，并把位图尺寸同步到该尺寸 */
+  const measureCanvas = (cb?: (resized: boolean) => void) => {
+    Taro.createSelectorQuery()
+      .select('#boardCanvas')
+      .boundingClientRect((rect: any) => {
+        let resized = false
+        if (rect && rect.width > 0 && rect.height > 0) {
+          canvasRectRef.current = {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+          }
+          resized = applyCanvasSize(rect.width, rect.height)
+        }
+        if (cb) cb(resized)
+      })
+      .exec()
+  }
+
+  /** 屏幕点 → 未裁剪的格子坐标（越界也返回原值，用于提示边界违规） */
+  const rawCell = (px: number, py: number): Cell => {
+    const world = screenToWorld(px, py, viewRef.current, sizeRef.current)
+    const half = (store.doc.gridN * CELL) / 2
+    return {
+      c: Math.floor((world.x + half) / CELL),
+      r: Math.floor((world.y + half) / CELL),
+    }
+  }
+
+  const gestureRef = useRef<GestureMachine | null>(null)
+  if (!gestureRef.current) {
+    gestureRef.current = new GestureMachine({
+      onPan: (dx, dy) => {
+        const v = viewRef.current
+        viewRef.current = clampPan(
+          { ...v, panX: v.panX + dx, panY: v.panY + dy },
+          sizeRef.current,
+          store.doc.gridN,
+        )
+        draw()
+      },
+      onPinchStart: (mx, my) => {
+        const world = screenToWorld(mx, my, viewRef.current, sizeRef.current)
+        pinchRef.current = {
+          scale0: viewRef.current.scale,
+          worldMidX: world.x,
+          worldMidY: world.y,
+        }
+      },
+      onPinch: (factor, mx, my) => {
+        const p = pinchRef.current
+        if (!p) return
+        const scale = clampScaleRubber(p.scale0 * factor)
+        const r = rotate45(p.worldMidX, p.worldMidY)
+        const s = sizeRef.current
+        viewRef.current = clampPan(
+          {
+            scale,
+            panX: mx - s.w / 2 - scale * r.x,
+            panY: my - s.h / 2 - scale * r.y,
+          },
+          s,
+          store.doc.gridN,
+        )
+        draw()
+      },
+      onPinchEnd: () => {
+        const v = viewRef.current
+        const snapped = clampScale(v.scale)
+        if (snapped !== v.scale) {
+          viewRef.current = { ...v, scale: snapped }
+          draw()
+        }
+        pinchRef.current = null
+        setTick((t) => t + 1)
+      },
+      onLongPress: (x, y) => {
+        const cell = screenToCell(x, y, viewRef.current, sizeRef.current, store.doc.gridN)
+        if (!cell) return false
+        const comp = compAt(store.doc, cell)
+        if (!comp) return false
+        dragRef.current = {
+          id: comp.id,
+          type: comp.type,
+          offsetC: cell.c - comp.c,
+          offsetR: cell.r - comp.r,
+          cell: { c: comp.c, r: comp.r },
+          valid: true,
+        }
+        previewRef.current = { type: comp.type, c: comp.c, r: comp.r, valid: true }
+        store.select(comp.id)
+        setPending(null)
+        refresh()
+        return true
+      },
+      onDragMove: (x, y) => {
+        const drag = dragRef.current
+        if (!drag) return
+        const raw = rawCell(x, y)
+        const target = { c: raw.c - drag.offsetC, r: raw.r - drag.offsetR }
+        const check = validatePlacement(store.doc, drag.type, target, drag.id)
+        drag.cell = target
+        drag.valid = check.ok
+        previewRef.current = { type: drag.type, c: target.c, r: target.r, valid: check.ok }
+        draw()
+      },
+      onDragEnd: () => {
+        const drag = dragRef.current
+        dragRef.current = null
+        previewRef.current = null
+        if (!drag) return
+        if (drag.valid) {
+          const res = store.move(drag.id, drag.cell)
+          if (!res.ok) toast(res.message)
+        } else {
+          const check = validatePlacement(store.doc, drag.type, drag.cell, drag.id)
+          toast(check.message)
+        }
+        refresh()
+      },
+      onTap: (x, y) => {
+        const cell = screenToCell(x, y, viewRef.current, sizeRef.current, store.doc.gridN)
+        lastTapRef.current = { x, y, cell }
+        if (!cell) {
+          setPending(null)
+          store.select(null)
+          refresh()
+          return
+        }
+        const comp = compAt(store.doc, cell)
+        if (comp) {
+          setPending(null)
+          if (store.selectedId === comp.id && comp.type === 'town') {
+            setNameTargetId(comp.id)
+          } else {
+            store.select(comp.id)
+          }
+          refresh()
+          return
+        }
+        const cur = pendingRef.current
+        if (cur && cur.c === cell.c && cur.r === cell.r) {
+          setPending(null)
+          refresh()
+          return
+        }
+        store.select(null)
+        setPending(cell)
+        refresh()
+      },
+      onGhostMove: (x, y) => {
+        const cell = screenToCell(x, y, viewRef.current, sizeRef.current, store.doc.gridN)
+        if (!cell) return
+        setPending(cell)
+        draw()
+      },
+      onGhostEnd: () => {
+        // 虚影拖动结束：虚影留在原位，落位由「√」按钮触发
+        setTick((t) => t + 1)
+      },
+    })
+  }
+
+  useEffect(() => {
+    const onStoreChange = (event: { doc: LayoutDoc }) => {
+      // 若有待确认的组件，文档变化后需重新校验虚影是否仍可放置
+      const type = pendingTypeRef.current
+      const cell = pendingRef.current
+      if (type && cell) {
+        const check = validatePlacement(event.doc, type, cell)
+        previewRef.current = { type, c: cell.c, r: cell.r, valid: check.ok }
+      }
+      refresh()
+      if (event.doc !== lastSavedDocRef.current) {
+        lastSavedDocRef.current = event.doc
+        saverRef.current!.schedule(event.doc)
+      }
+    }
+    const unsubscribe = store.subscribe(onStoreChange)
+
+    const sys: any = (Taro as any).getWindowInfo ? (Taro as any).getWindowInfo() : Taro.getSystemInfoSync()
+    dprRef.current = sys.pixelRatio || 1
+
+    const tryInit = (retry: number) => {
+      Taro.createSelectorQuery()
+        .select('#boardCanvas')
+        .fields({ node: true })
+        .exec((res: any) => {
+          const info = res && res[0]
+          let canvas: any = info && info.node
+          if (!canvas && typeof document !== 'undefined') {
+            const el: any = document.querySelector('#boardCanvas')
+            if (el) canvas = el.tagName === 'CANVAS' ? el : el.querySelector('canvas')
+          }
+          if (!canvas) {
+            if (retry > 0) setTimeout(() => tryInit(retry - 1), 120)
+            return
+          }
+          canvasNodeRef.current = canvas
+          // 组件美术资源加载完成后重绘（未就绪时渲染器会自动退回矢量图标）
+          loadSprites(canvas).then(() => {
+            spriteGetterRef.current = getSprite(canvas)
+            if (ctxRef.current) draw()
+          })
+          // 尺寸一律以 layout 框为准（不要用 windowHeight，它含导航栏，会让位图被拉伸）
+          measureCanvas(() => {
+            if (canvasRectRef.current.width <= 0) {
+              applyCanvasSize(sys.windowWidth, sys.windowHeight)
+            }
+            refresh()
+          })
+        })
+    }
+    tryInit(5)
+
+    // 横竖屏切换 / 折叠屏展开 / 键盘收起后，布局框会变，必须重新测量
+    const onResize = () => {
+      measureCanvas(() => {
+        if (ctxRef.current) refresh()
+      })
+    }
+    const anyTaro = Taro as any
+    if (typeof anyTaro.onWindowResize === 'function') anyTaro.onWindowResize(onResize)
+
+    return () => {
+      unsubscribe()
+      if (typeof anyTaro.offWindowResize === 'function') anyTaro.offWindowResize(onResize)
+      // 不使用可选链：微信预览编译不支持 ?. 语法
+      if (saverRef.current) saverRef.current.dispose()
+      if (gestureRef.current) gestureRef.current.onTouchCancel()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 进入操作界面后，首次使用自动弹出操作指南
+  useEffect(() => {
+    if (!entered) return
+    try {
+      if (!Taro.getStorageSync(GUIDE_SEEN_KEY)) {
+        setGuideOpen(true)
+        Taro.setStorageSync(GUIDE_SEEN_KEY, '1')
+      }
+    } catch (e) {
+      setGuideOpen(true)
+    }
+  }, [entered])
+
+  // 待确认组件变化时，同步手势机的放置模式：有虚影时单指拖动虚影，否则正常平移/点击
+  useEffect(() => {
+    if (gestureRef.current) {
+      gestureRef.current.setPlacementMode(!!pendingType)
+    }
+  }, [pendingType])
+
+  const handleEnter = () => {
+    setEntered(true)
+    // 进入后重新测量画布尺寸，避免初始测量时布局未稳定
+    measureCanvas((resized) => {
+      if (resized) refresh()
+    })
+    setTimeout(() => {
+      measureCanvas((resized) => {
+        if (resized || !ctxRef.current) refresh()
+      })
+    }, 120)
+  }
+
+  // 触控坐标：只认画布相对坐标 t.x / t.y（微信 canvas 触摸事件的原生口径，
+  // 与 canvas 内部绘制坐标系完全一致）。clientX/clientY 与 boundingClientRect
+  // 的基准在微信里并不等价（导航栏/状态栏差异），不可混用。
+  // H5 端 Touch 没有 x/y，才退回 clientX - 布局框。
+  const toPts = (touches: any[]): Point[] => {
+    const rect = canvasRectRef.current
+    const list = Array.from(touches || [])
+    if (list.length > 0) {
+      const t0: any = list[0]
+      basisRef.current = {
+        tx: t0.x,
+        ty: t0.y,
+        cx: t0.clientX,
+        cy: t0.clientY,
+      }
+    }
+    return list.map((t: any) => {
+      if (typeof t.x === 'number' && typeof t.y === 'number') {
+        return { x: t.x, y: t.y }
+      }
+      return { x: (t.clientX || 0) - rect.left, y: (t.clientY || 0) - rect.top }
+    })
+  }
+
+  const gesture = () => gestureRef.current!
+
+  const pickType = (type: CompType) => {
+    const cell = pendingRef.current
+    if (!cell) return
+    pendingTypeRef.current = type
+    setPendingTypeState(type)
+    const check = validatePlacement(store.doc, type, cell)
+    previewRef.current = { type, c: cell.c, r: cell.r, valid: check.ok }
+    refresh()
+  }
+
+  /** 确认放置：此时才真正调用 store.add（内部做碰撞校验） */
+  const confirmPlacement = () => {
+    const cell = pendingRef.current
+    const type = pendingTypeRef.current
+    if (!cell || !type) return
+    const res = store.add(type, cell)
+    if (!res.ok) {
+      toast(res.message)
+      return
+    }
+    pendingTypeRef.current = null
+    setPendingTypeState(null)
+    previewRef.current = null
+    setPending(null)
+    refresh()
+  }
+
+  /** 取消当前组件选择，回到组件列表（不清空选中格） */
+  const cancelPlacement = () => {
+    pendingTypeRef.current = null
+    setPendingTypeState(null)
+    previewRef.current = null
+    refresh()
+  }
+
+  const handleDelete = () => {
+    if (!store.selectedId) return
+    const res = store.remove(store.selectedId)
+    if (!res.ok) toast(res.message)
+    refresh()
+  }
+
+  const handleClear = () => {
+    Taro.showModal({
+      title: '清空画布',
+      content: '将移除除熊坑外的全部组件，熊坑位置保留。确定继续？',
+      confirmText: '清空',
+      success: (r) => {
+        if (!r.confirm) return
+        store.clearOthers()
+        refresh()
+      },
+    })
+  }
+
+  const handleReset = () => {
+    Taro.showModal({
+      title: '新建空画布',
+      content: '熊坑将回到中心格，其余组件全部清空。确定继续？',
+      confirmText: '新建',
+      success: (r) => {
+        if (!r.confirm) return
+        store.resetCanvas()
+        viewRef.current = { scale: 1, panX: 0, panY: 0 }
+        refresh()
+      },
+    })
+  }
+
+  const handlePickGrid = (n: number) => {
+    const res = store.setGridN(n)
+    if (!res.ok) toast(res.message)
+    // 切换网格后重新测量画布，并让视图重新钳制，保证坐标基准与画面一致
+    measureCanvas(() => {
+      viewRef.current = clampPan(viewRef.current, sizeRef.current, store.doc.gridN)
+      refresh()
+    })
+  }
+
+  const handleExport = async () => {
+    if (exporting) return
+    setExporting(true)
+    try {
+      const image = await buildExportImage(store.doc)
+      if (image.tempFilePath) {
+        const res = await saveToAlbum(image)
+        toast(res.ok ? '已保存到相册' : res.message)
+      } else if (image.dataUrl) {
+        setExportPreview(image.dataUrl)
+      }
+    } catch (e: any) {
+      toast(String(e && e.message ? e.message : '导出失败'))
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const selection = store.doc.comps.find((c) => c.id === store.selectedId)
+  const nameTarget = store.doc.comps.find((c) => c.id === nameTargetId)
+
+  // H5 端用鼠标模拟手势；CanvasProps 未声明这些事件，故整体以 any 透传
+  const localPt = (e: any) => {
+    const rect = canvasRectRef.current
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+  const desktopProps: any = {
+    onMouseDown: (e: any) => gesture().onTouchStart([localPt(e)]),
+    onMouseMove: (e: any) => {
+      if (e.buttons) gesture().onTouchMove([localPt(e)])
+    },
+    onMouseUp: (e: any) => gesture().onTouchEnd([localPt(e)]),
+    onWheel: (e: any) => {
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
+      viewRef.current = zoomAt(
+        viewRef.current,
+        sizeRef.current,
+        store.doc.gridN,
+        localPt(e),
+        viewRef.current.scale * factor,
+      )
+      draw()
+      setTick((t) => t + 1)
+    },
+  }
+
+  return (
+    <View className='page'>
+      <Canvas
+        type='2d'
+        id='boardCanvas'
+        canvasId='boardCanvas'
+        className='board'
+        disableScroll
+        onTouchStart={(e: any) => gesture().onTouchStart(toPts(e.touches))}
+        onTouchMove={(e: any) => gesture().onTouchMove(toPts(e.touches))}
+        onTouchEnd={(e: any) => gesture().onTouchEnd(toPts(e.touches))}
+        onTouchCancel={() => gesture().onTouchCancel()}
+        {...desktopProps}
+      />
+
+      <TopBar
+        flagCount={store.flagCount}
+        townCount={store.townCount}
+        saveStatus={saveStatus}
+        onBack={() => {
+          setPending(null)
+          setEntered(false)
+        }}
+      />
+
+      <Toolbar
+        canUndo={store.canUndo}
+        canRedo={store.canRedo}
+        hasSelection={!!selection}
+        exporting={exporting}
+        onUndo={() => {
+          store.undo()
+          refresh()
+        }}
+        onRedo={() => {
+          store.redo()
+          refresh()
+        }}
+        onDelete={handleDelete}
+        onClear={handleClear}
+        onReset={handleReset}
+        onSettings={() => setSettingsOpen(true)}
+        onGuide={() => setGuideOpen(true)}
+        onExport={handleExport}
+      />
+
+      {pendingCell && (
+        <PlacePalette
+          cell={pendingCell}
+          pendingType={pendingType}
+          onPick={pickType}
+          onConfirm={confirmPlacement}
+          onBack={cancelPlacement}
+          onCancel={() => {
+            setPending(null)
+            refresh()
+          }}
+        />
+      )}
+
+      {nameTarget && (
+        <NameDialog
+          initial={nameTarget.name || ''}
+          onCancel={() => setNameTargetId(null)}
+          onConfirm={(name) => {
+            store.rename(nameTarget.id, name)
+            setNameTargetId(null)
+            refresh()
+          }}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsSheet
+          gridN={store.doc.gridN}
+          showMask={store.doc.showMask}
+          onPickGrid={handlePickGrid}
+          onToggleMask={() => {
+            store.toggleMask()
+            refresh()
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {exportPreview && (
+        <View className='export-mask' onClick={() => setExportPreview(null)}>
+          <View className='export-card' onClick={(e) => e.stopPropagation()}>
+            <Text className='export-card__title'>导出预览（点空白处关闭）</Text>
+            <Image className='export-card__img' src={exportPreview} mode='widthFix' />
+            <Text className='export-card__hint'>小程序端导出后直接保存到手机相册</Text>
+          </View>
+        </View>
+      )}
+
+      {tick >= 0 && selection && !pendingCell && (
+        <Text className='selection-tip'>已选中：{selection.type === 'pit' ? '熊坑' : selection.type === 'flag' ? '联盟旗帜' : selection.type === 'town' ? '城镇' : selection.type === 'mountain' ? '山体' : '水域'}</Text>
+      )}
+
+      {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}
+
+      {!entered && (
+        <View className='landing'>
+          <View className='landing__head'>
+            <Text className='landing__title'>规划工具</Text>
+          </View>
+          <View className='landing__btn' onClick={handleEnter}>
+            <Text className='landing__btn-text'>熊坑规划</Text>
+          </View>
+        </View>
+      )}
+    </View>
+  )
+}

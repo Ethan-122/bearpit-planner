@@ -1,0 +1,137 @@
+.palette {
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* 紧贴工具栏上方（工具栏高 88rpx + 上下 12rpx 内边距 + 安全区） */
+  bottom: calc(112rpx + env(safe-area-inset-bottom));
+  z-index: 30;
+  padding: 16rpx 20rpx;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 -8rpx 24rpx rgba(15, 23, 42, 0.12);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
+  &__title {
+    font-size: 22rpx;
+    color: #64748b;
+  }
+
+  &__cancel {
+    padding: 4rpx 16rpx;
+    border-radius: 16rpx;
+    background: #f1f5f9;
+  }
+
+  &__cancel-text {
+    font-size: 22rpx;
+    color: #475569;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+  }
+
+  &__item {
+    flex: 1;
+    height: 96rpx;
+    margin: 0 6rpx;
+    border-radius: 16rpx;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    &--flag {
+      background: rgba(37, 99, 235, 0.14);
+    }
+
+    &--town {
+      background: rgba(13, 148, 136, 0.14);
+    }
+
+    &--mountain {
+      background: rgba(120, 113, 108, 0.16);
+    }
+
+    &--water {
+      background: rgba(14, 165, 233, 0.14);
+    }
+  }
+
+  &__label {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  &__size {
+    margin-top: 2rpx;
+    font-size: 20rpx;
+    color: #64748b;
+  }
+
+  &__confirm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20rpx;
+  }
+
+  &__confirm-title {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  &__confirm-label {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  &__confirm-size {
+    margin-top: 4rpx;
+    font-size: 22rpx;
+    color: #64748b;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+  }
+
+  &__action {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &--back {
+      background: #f1f5f9;
+    }
+
+    &--ok {
+      background: #10b981;
+    }
+  }
+
+  &__action-text {
+    font-size: 40rpx;
+    font-weight: 700;
+    color: #475569;
+    line-height: 1;
+
+    &--ok {
+      color: #ffffff;
+    }
+  }
+}

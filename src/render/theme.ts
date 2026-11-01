@@ -1,0 +1,22 @@
+/** 冰雪扁平视觉常量（画布与导出一致性的唯一色值来源） */
+export const COLORS = {
+  canvasBg: '#eef3f8',
+  plate: '#ffffff',
+  gridLine: 'rgba(100, 116, 139, 0.20)',
+  plateBorder: 'rgba(100, 116, 139, 0.35)',
+  centerCell: 'rgba(14, 165, 233, 0.14)',
+  centerStroke: 'rgba(14, 165, 233, 0.65)',
+  maskFill: '#3b82f6',
+  maskFillAlpha: 0.18,
+  maskStroke: 'rgba(59, 130, 246, 0.55)',
+  selection: '#0ea5e9',
+  previewOk: 'rgba(16, 185, 129, 0.55)',
+  previewBad: 'rgba(239, 68, 68, 0.55)',
+  text: '#0f172a',
+  textOnDark: '#ffffff',
+  footerBg: '#f8fafc',
+  footerText: '#64748b',
+} as const
+
+export const FONT_FAMILY =
+  '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif'
