@@ -41,7 +41,7 @@ export interface RenderOptions {
 const SPRITE_BASE_W: Record<CompType, number> = {
   pit: 0.965,
   flag: 0.86,
-  town: 1.0,
+  town: 0.85,
   mountain: 0.992,
   water: 0.938,
 }
