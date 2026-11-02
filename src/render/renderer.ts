@@ -48,7 +48,7 @@ const SPRITE_BASE_W: Record<CompType, number> = {
 const SPRITE_FILL: Record<CompType, number> = {
   pit: 0.652,
   flag: 0.508,
-  town: 0.7,
+  town: 0.56,
   mountain: 1.035,
   water: 1.035,
 }
