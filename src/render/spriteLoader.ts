@@ -7,7 +7,7 @@
 import { CompType } from '../core/model'
 import pitSrc from '../assets/comps/pit.png'
 import bannerSrc from '../assets/comps/banner.png'
-import townSrc from '../assets/comps/city.png'
+import townSrc from '../assets/comps/city2.png'
 import mountainSrc from '../assets/comps/mountain.png'
 import waterSrc from '../assets/comps/water.png'
 
