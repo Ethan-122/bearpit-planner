@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Canvas, View, Text, Image } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 import {
   CELL,
   Point,
@@ -49,6 +49,16 @@ export default function Index() {
     storeRef.current = new LayoutStore(loaded || createDefaultDoc())
   }
   const store = storeRef.current
+
+  // 转发给朋友：标题带上当前布局统计，图片默认用页面截图
+  useShareAppMessage(() => ({
+    title: `熊坑规划工具 · ${store.townCount} 城镇 / ${store.flagCount} 旗帜`,
+    path: '/pages/index/index',
+  }))
+  // 分享到朋友圈
+  useShareTimeline(() => ({
+    title: '熊坑规划工具 · 玩家自制的熊坑布局规划',
+  }))
 
   const viewRef = useRef<ViewTransform>({ scale: 1, panX: 0, panY: 0 })
   const sizeRef = useRef<{ w: number; h: number }>({ w: 375, h: 667 })
@@ -404,6 +414,13 @@ export default function Index() {
 
     const sys: any = (Taro as any).getWindowInfo ? (Taro as any).getWindowInfo() : Taro.getSystemInfoSync()
     dprRef.current = sys.pixelRatio || 1
+
+    // 主动在菜单里展示「转发」「分享到朋友圈」（部分基础库默认只显示转发）
+    const showShareMenu = (Taro as any).showShareMenu
+    if (typeof showShareMenu === 'function') {
+      const p = showShareMenu.call(Taro, { menus: ['shareAppMessage', 'shareTimeline'] })
+      if (p && typeof p.catch === 'function') p.catch(() => {})
+    }
 
     const tryInit = (retry: number) => {
       Taro.createSelectorQuery()
