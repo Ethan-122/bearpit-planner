@@ -50,10 +50,22 @@
   flex-direction: column;
   overflow: hidden;
 
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12rpx;
+  }
+
   &__title {
     font-size: 24rpx;
     color: #0f172a;
-    margin-bottom: 12rpx;
+  }
+
+  &__close {
+    padding: 6rpx 12rpx;
+    font-size: 24rpx;
+    color: #0ea5e9;
   }
 
   &__img {

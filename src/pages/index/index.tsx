@@ -32,7 +32,7 @@ import {
   savePlans,
   setDraftDirty,
 } from '../../services/storage'
-import { buildExportImage, saveToAlbum } from '../../services/exporter'
+import { buildExportImage, openAlbumSetting, saveToAlbum } from '../../services/exporter'
 import TopBar from '../../components/TopBar'
 import Toolbar from '../../components/Toolbar'
 import PlacePalette from '../../components/PlacePalette'
@@ -516,8 +516,12 @@ export default function Index() {
     }
   }, [pendingType])
 
-  // 启动时恢复：若上次退出时有「未保存为方案」的草稿，询问是否继续编辑；否则一律空白画布
-  useEffect(() => {
+  const restoreCheckedRef = useRef(false)
+
+  /** 进入熊坑规划后再询问是否恢复上次未保存的草稿（落地页保持干净，便于后续扩展其他功能） */
+  const maybeRestoreDraft = () => {
+    if (restoreCheckedRef.current) return
+    restoreCheckedRef.current = true
     const draft = loadLocal()
     const hasContent = !!draft && draft.comps.length > 1
     if (!hasContent) {
@@ -544,7 +548,7 @@ export default function Index() {
         }
       },
     })
-  }, [])
+  }
 
   const handleEnter = () => {
     setEntered(true)
@@ -557,6 +561,8 @@ export default function Index() {
         if (resized || !ctxRef.current) refresh()
       })
     }, 120)
+    // 进入编辑后才询问是否恢复上次未保存的草稿
+    maybeRestoreDraft()
   }
 
   // 触控坐标：只认画布相对坐标 t.x / t.y（微信 canvas 触摸事件的原生口径，
@@ -781,14 +787,40 @@ export default function Index() {
     })
   }
 
-  const handleExport = async () => {
-    if (exporting) return
+  /** 相册权限被拒时引导去设置页开启（拒绝后系统不会再弹授权框，只能走 openSetting） */
+  const askOpenAlbumSetting = () =>
+    new Promise<boolean>((resolve) => {
+      Taro.showModal({
+        title: '需要相册权限',
+        content: '保存图片需要「添加到相册」权限。点击「去设置」开启后会自动重新保存。',
+        confirmText: '去设置',
+        cancelText: '取消',
+        success: (r) => {
+          if (!r.confirm) {
+            resolve(false)
+            return
+          }
+          openAlbumSetting().then(resolve).catch(() => resolve(false))
+        },
+        fail: () => resolve(false),
+      })
+    })
+
+  const doExport = async () => {
     setExporting(true)
     try {
       const image = await buildExportImage(store.doc)
       if (image.tempFilePath) {
-        const res = await saveToAlbum(image)
-        toast(res.ok ? '已保存到相册' : res.message)
+        let res = await saveToAlbum(image)
+        if (!res.ok && res.denied) {
+          const go = await askOpenAlbumSetting()
+          if (!go) {
+            toast('未获得相册权限，稍后可重新导出')
+            return
+          }
+          res = await saveToAlbum(image)
+        }
+        toast(res.ok ? '已保存到相册' : res.message || '保存失败')
       } else if (image.dataUrl) {
         setExportPreview(image.dataUrl)
       }
@@ -797,6 +829,20 @@ export default function Index() {
     } finally {
       setExporting(false)
     }
+  }
+
+  /** 导出前先确认，避免误触直接写入相册 */
+  const handleExport = () => {
+    if (exporting) return
+    Taro.showModal({
+      title: '导出为图片',
+      content: '将当前布局导出为图片并保存到手机相册，是否继续？',
+      confirmText: '保存',
+      cancelText: '取消',
+      success: (r) => {
+        if (r.confirm) void doExport()
+      },
+    })
   }
 
   const selection = store.doc.comps.find((c) => c.id === store.selectedId)
@@ -920,7 +966,12 @@ export default function Index() {
       {exportPreview && (
         <View className='export-mask' onClick={() => setExportPreview(null)}>
           <View className='export-card' onClick={(e) => e.stopPropagation()}>
-            <Text className='export-card__title'>导出预览（点空白处关闭）</Text>
+            <View className='export-card__head'>
+              <Text className='export-card__title'>导出预览</Text>
+              <Text className='export-card__close' onClick={() => setExportPreview(null)}>
+                关闭
+              </Text>
+            </View>
             <Image className='export-card__img' src={exportPreview} mode='widthFix' />
             <Text className='export-card__hint'>小程序端导出后直接保存到手机相册</Text>
           </View>

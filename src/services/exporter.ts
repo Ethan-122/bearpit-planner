@@ -94,16 +94,50 @@ export async function buildExportImage(doc: LayoutDoc): Promise<ExportImage> {
   return { dataUrl: canvas.toDataURL('image/png'), width: size.width, height: size.height }
 }
 
+export interface SaveResult {
+  ok: boolean
+  message?: string
+  /** 因相册权限被拒而失败，调用方可引导用户去设置页开启后重试 */
+  denied?: boolean
+}
+
+/** 查询相册（保存图片）授权状态 */
+async function checkAlbumAuth(): Promise<'granted' | 'denied' | 'unknown'> {
+  try {
+    const setting: any = await Taro.getSetting()
+    const v = setting && setting.authSetting ? setting.authSetting['scope.writePhotosAlbum'] : undefined
+    if (v === true) return 'granted'
+    if (v === false) return 'denied'
+    return 'unknown'
+  } catch (e) {
+    return 'unknown'
+  }
+}
+
+/** 打开设置页引导用户开启相册权限；返回开启后是否已授权 */
+export async function openAlbumSetting(): Promise<boolean> {
+  try {
+    const res: any = await Taro.openSetting()
+    return !!(res && res.authSetting && res.authSetting['scope.writePhotosAlbum'])
+  } catch (e) {
+    return false
+  }
+}
+
 /** 保存到相册（仅小程序端）；返回失败原因供 UI 提示 */
-export async function saveToAlbum(image: ExportImage): Promise<{ ok: boolean; message?: string }> {
+export async function saveToAlbum(image: ExportImage): Promise<SaveResult> {
   if (!image.tempFilePath) return { ok: false, message: '当前环境不支持保存到相册' }
+  // 曾被拒绝时系统不会再弹授权框，先拦下来让调用方引导去设置页
+  if ((await checkAlbumAuth()) === 'denied') {
+    return { ok: false, denied: true, message: '未获得相册权限' }
+  }
   try {
     await Taro.saveImageToPhotosAlbum({ filePath: image.tempFilePath })
     return { ok: true }
   } catch (e: any) {
     const msg = String(e && e.errMsg ? e.errMsg : e)
     if (msg.indexOf('auth') >= 0 || msg.indexOf('deny') >= 0) {
-      return { ok: false, message: '未获得相册权限，请在设置中开启' }
+      return { ok: false, denied: true, message: '未获得相册权限' }
     }
     return { ok: false, message: '保存失败，请重试' }
   }
