@@ -13,10 +13,11 @@ interface Props {
   flagCount: number
   townCount: number
   saveStatus: SaveStatus
+  dirty: boolean
   onBack: () => void
 }
 
-export default function TopBar({ flagCount, townCount, saveStatus, onBack }: Props) {
+export default function TopBar({ flagCount, townCount, saveStatus, dirty, onBack }: Props) {
   return (
     <View className='topbar'>
       <View className='topbar__left'>
@@ -31,7 +32,8 @@ export default function TopBar({ flagCount, townCount, saveStatus, onBack }: Pro
       <View className='topbar__stats'>
         <Text className='topbar__stat'>旗帜 {flagCount}</Text>
         <Text className='topbar__stat'>城镇 {townCount}</Text>
-        {saveStatus !== 'idle' && (
+        {dirty && <Text className='topbar__save topbar__save--dirty'>未存方案</Text>}
+        {!dirty && saveStatus !== 'idle' && (
           <Text className={`topbar__save topbar__save--${saveStatus}`}>{SAVE_TEXT[saveStatus]}</Text>
         )}
       </View>

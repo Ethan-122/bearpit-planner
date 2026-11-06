@@ -21,13 +21,24 @@ import { GestureMachine } from '../../core/gesture'
 import { DragPreview, renderScene } from '../../render/renderer'
 import { getSprite, loadSprites } from '../../render/spriteLoader'
 import { LayoutStore } from '../../store/store'
-import { SaveStatus, createAutoSaver, loadLocal } from '../../services/storage'
+import {
+  PlanSlot,
+  SaveStatus,
+  clearLocal,
+  createAutoSaver,
+  getDraftDirty,
+  loadLocal,
+  loadPlans,
+  savePlans,
+  setDraftDirty,
+} from '../../services/storage'
 import { buildExportImage, saveToAlbum } from '../../services/exporter'
 import TopBar from '../../components/TopBar'
 import Toolbar from '../../components/Toolbar'
 import PlacePalette from '../../components/PlacePalette'
 import NameDialog from '../../components/NameDialog'
 import SettingsSheet from '../../components/SettingsSheet'
+import PlanSheet from '../../components/PlanSheet'
 import GuideSheet from '../../components/GuideSheet'
 import './index.scss'
 
@@ -45,8 +56,8 @@ interface DragState {
 export default function Index() {
   const storeRef = useRef<LayoutStore | null>(null)
   if (!storeRef.current) {
-    const loaded = loadLocal()
-    storeRef.current = new LayoutStore(loaded || createDefaultDoc())
+    // 每次启动都是全新画布；上次退出时未保存的内容作为草稿，在挂载时询问是否继续编辑
+    storeRef.current = new LayoutStore(createDefaultDoc())
   }
   const store = storeRef.current
 
@@ -99,9 +110,17 @@ export default function Index() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const [exporting, setExporting] = useState(false)
   const [exportPreview, setExportPreview] = useState<string | null>(null)
+  const [plans, setPlans] = useState<(PlanSlot | null)[]>(loadPlans)
+  const [planSheetOpen, setPlanSheetOpen] = useState(false)
+  const [dirty, setDirty] = useState(false)
 
   const saverRef = useRef<ReturnType<typeof createAutoSaver> | null>(null)
   if (!saverRef.current) saverRef.current = createAutoSaver(setSaveStatus)
+
+  /** 当前画布是否有尚未保存为方案的改动 */
+  const dirtyRef = useRef(false)
+  /** 用户在「是否先保存」里选了保存后，保存完成要接着执行的动作 */
+  const afterSaveRef = useRef<(() => void) | null>(null)
 
   const lastTapRef = useRef<{ x: number; y: number; cell: Cell | null } | null>(null)
   /** 记录最后一次原始触点：t.x/t.y 与 clientX/clientY 两种口径并存，用于自检对比 */
@@ -408,6 +427,10 @@ export default function Index() {
       if (event.doc !== lastSavedDocRef.current) {
         lastSavedDocRef.current = event.doc
         saverRef.current!.schedule(event.doc)
+        // 有实际改动：标记为「未保存为方案」，退出/切换前会提醒保存
+        dirtyRef.current = true
+        setDirty(true)
+        setDraftDirty(true)
       }
     }
     const unsubscribe = store.subscribe(onStoreChange)
@@ -492,6 +515,36 @@ export default function Index() {
       gestureRef.current.setPlacementMode(!!pendingType)
     }
   }, [pendingType])
+
+  // 启动时恢复：若上次退出时有「未保存为方案」的草稿，询问是否继续编辑；否则一律空白画布
+  useEffect(() => {
+    const draft = loadLocal()
+    const hasContent = !!draft && draft.comps.length > 1
+    if (!hasContent) {
+      setDraftDirty(false)
+      return
+    }
+    // false = 草稿内容已经保存成方案；null 表示旧版本用户（从未记录过标记）
+    if (getDraftDirty() === false) return
+    Taro.showModal({
+      title: '发现未保存的布局',
+      content: '上次退出前有一份未保存的画布，是否继续编辑？',
+      confirmText: '继续编辑',
+      cancelText: '丢弃',
+      success: (r) => {
+        if (r.confirm) {
+          store.load(draft as any)
+          lastSavedDocRef.current = store.doc
+          dirtyRef.current = true
+          setDirty(true)
+          refresh()
+        } else {
+          clearLocal()
+          setDraftDirty(false)
+        }
+      },
+    })
+  }, [])
 
   const handleEnter = () => {
     setEntered(true)
@@ -588,15 +641,132 @@ export default function Index() {
   }
 
   const handleReset = () => {
+    guardUnsaved(() => {
+      Taro.showModal({
+        title: '新建空画布',
+        content: '熊坑将回到中心格，其余组件全部清空。确定继续？',
+        confirmText: '新建',
+        success: (r) => {
+          if (!r.confirm) return
+          store.resetCanvas()
+          viewRef.current = { scale: 1, panX: 0, panY: 0 }
+          refresh()
+        },
+      })
+    }, '新建会清空当前画布，是否先保存为方案？')
+  }
+
+  /** 保存为方案后：清掉「未保存」标记与草稿 */
+  const markSaved = () => {
+    dirtyRef.current = false
+    setDirty(false)
+    setDraftDirty(false)
+  }
+
+  /** 有未保存改动时先询问是否保存，再执行后续动作（退出 / 新建 / 载入方案） */
+  const guardUnsaved = (next: () => void, content = '当前画布还未保存为方案，是否先保存？') => {
+    if (!dirtyRef.current) {
+      next()
+      return
+    }
     Taro.showModal({
-      title: '新建空画布',
-      content: '熊坑将回到中心格，其余组件全部清空。确定继续？',
-      confirmText: '新建',
+      title: '有未保存的布局',
+      content,
+      confirmText: '去保存',
+      cancelText: '不保存',
+      success: (r) => {
+        if (r.confirm) {
+          afterSaveRef.current = next
+          setPlanSheetOpen(true)
+        } else {
+          next()
+        }
+      },
+    })
+  }
+
+  const handleSavePlan = (index: number) => {
+    const next = plans.slice()
+    const name = next[index] ? next[index]!.name : `方案${index + 1}`
+    next[index] = {
+      name,
+      savedAt: Date.now(),
+      doc: JSON.parse(JSON.stringify(store.doc)),
+    }
+    if (!savePlans(next)) {
+      toast('保存失败')
+      return
+    }
+    setPlans(next)
+    markSaved()
+    clearLocal()
+    setPlanSheetOpen(false)
+    toast(`已保存到 ${name}`)
+    const pending = afterSaveRef.current
+    afterSaveRef.current = null
+    if (pending) pending()
+  }
+
+  const handleLoadPlan = (index: number) => {
+    const slot = plans[index]
+    if (!slot) return
+    guardUnsaved(() => {
+      store.load(slot.doc)
+      lastSavedDocRef.current = store.doc
+      markSaved()
+      clearLocal()
+      setPlanSheetOpen(false)
+      viewRef.current = { ...viewRef.current, scale: 1, panX: 0, panY: 0 }
+      measureCanvas(() => {
+        viewRef.current = clampPan(viewRef.current, sizeRef.current, store.doc.gridN)
+        refresh()
+      })
+      toast(`已载入 ${slot.name}`)
+    }, `载入「${slot.name}」会覆盖当前画布，是否先保存当前内容？`)
+  }
+
+  const handleRenamePlan = (index: number) => {
+    const slot = plans[index]
+    if (!slot) return
+    const anyTaro = Taro as any
+    anyTaro.showModal({
+      title: '方案名称',
+      editable: true,
+      placeholderText: '例如：主盟 / 分盟',
+      content: slot.name,
+      success: (r: any) => {
+        if (!r.confirm) return
+        const name = String(r.content || '').trim().slice(0, 12)
+        if (!name || name === slot.name) return
+        const next = plans.slice()
+        next[index] = { ...slot, name }
+        if (savePlans(next)) {
+          setPlans(next)
+          toast('已改名')
+        } else {
+          toast('保存失败')
+        }
+      },
+    })
+  }
+
+  const handleDeletePlan = (index: number) => {
+    const slot = plans[index]
+    if (!slot) return
+    Taro.showModal({
+      title: '删除方案',
+      content: `确定删除「${slot.name}」？删除后无法恢复。`,
+      confirmText: '删除',
       success: (r) => {
         if (!r.confirm) return
-        store.resetCanvas()
-        viewRef.current = { scale: 1, panX: 0, panY: 0 }
-        refresh()
+        const next = plans.slice()
+        next[index] = null
+        if (savePlans(next)) {
+          setPlans(next)
+          toast('已删除')
+        } else {
+          toast('删除失败')
+        }
       },
     })
   }
@@ -676,9 +846,13 @@ export default function Index() {
         flagCount={store.flagCount}
         townCount={store.townCount}
         saveStatus={saveStatus}
+        dirty={dirty}
         onBack={() => {
           setPending(null)
-          setEntered(false)
+          guardUnsaved(
+            () => setEntered(false),
+            '当前画布还未保存为方案，退出编辑前是否先保存？',
+          )
         }}
       />
 
@@ -701,6 +875,7 @@ export default function Index() {
         onSettings={() => setSettingsOpen(true)}
         onGuide={() => setGuideOpen(true)}
         onExport={handleExport}
+        onPlans={() => setPlanSheetOpen(true)}
       />
 
       {pendingCell && (
@@ -754,6 +929,22 @@ export default function Index() {
 
       {tick >= 0 && selection && !pendingCell && (
         <Text className='selection-tip'>已选中：{selection.type === 'pit' ? '熊坑' : selection.type === 'flag' ? '联盟旗帜' : selection.type === 'town' ? '城镇' : selection.type === 'mountain' ? '山体' : '水域'}</Text>
+      )}
+
+      {planSheetOpen && (
+        <PlanSheet
+          slots={plans}
+          dirty={dirty}
+          onSave={handleSavePlan}
+          onLoad={handleLoadPlan}
+          onRename={handleRenamePlan}
+          onDelete={handleDeletePlan}
+          onClose={() => {
+            // 用户放弃「先保存再执行」的流程时，丢掉挂起的动作
+            afterSaveRef.current = null
+            setPlanSheetOpen(false)
+          }}
+        />
       )}
 
       {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}

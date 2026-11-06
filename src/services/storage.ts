@@ -42,6 +42,72 @@ export function clearLocal(): void {
   }
 }
 
+/** 每个用户可保存的方案槽位数 */
+export const PLAN_SLOTS = 3
+
+const PLAN_KEY = 'bearpit_plans_v1'
+const DRAFT_DIRTY_KEY = 'bearpit_draft_dirty_v1'
+
+export interface PlanSlot {
+  name: string
+  savedAt: number
+  doc: LayoutDoc
+}
+
+/** 读取方案槽位（固定 3 个，空槽为 null） */
+export function loadPlans(): (PlanSlot | null)[] {
+  const empty: (PlanSlot | null)[] = [null, null, null]
+  try {
+    const raw: any = Taro.getStorageSync(PLAN_KEY)
+    if (!raw) return empty
+    const arr = typeof raw === 'string' ? JSON.parse(raw) : raw
+    return empty.map((_, i) => {
+      const item = arr && arr[i]
+      if (!item || !item.doc) return null
+      return {
+        name: item.name || `方案${i + 1}`,
+        savedAt: Number(item.savedAt) || 0,
+        doc: migrateDoc(item.doc),
+      }
+    })
+  } catch (e) {
+    console.warn('[storage] load plans failed', e)
+    return empty
+  }
+}
+
+export function savePlans(slots: (PlanSlot | null)[]): boolean {
+  try {
+    Taro.setStorageSync(PLAN_KEY, JSON.stringify(slots))
+    return true
+  } catch (e) {
+    console.warn('[storage] save plans failed', e)
+    return false
+  }
+}
+
+/**
+ * 草稿是否有「尚未保存为方案」的改动
+ * null 表示从未记录过（旧版本用户），调用方应视为有未保存内容
+ */
+export function getDraftDirty(): boolean | null {
+  try {
+    const v: any = Taro.getStorageSync(DRAFT_DIRTY_KEY)
+    if (v === '' || v === undefined || v === null) return null
+    return v === true || v === 'true' || v === 1 || v === '1'
+  } catch (e) {
+    return null
+  }
+}
+
+export function setDraftDirty(dirty: boolean): void {
+  try {
+    Taro.setStorageSync(DRAFT_DIRTY_KEY, dirty)
+  } catch (e) {
+    console.warn('[storage] set draft dirty failed', e)
+  }
+}
+
 export interface AutoSaver {
   schedule(doc: LayoutDoc): void
   saveNow(doc: LayoutDoc): void

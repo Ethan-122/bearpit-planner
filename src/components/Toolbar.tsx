@@ -14,6 +14,7 @@ interface Props {
   onSettings: () => void
   onGuide: () => void
   onExport: () => void
+  onPlans: () => void
 }
 
 function item(disabled: boolean) {
@@ -23,6 +24,9 @@ function item(disabled: boolean) {
 export default function Toolbar(props: Props) {
   return (
     <View className='toolbar'>
+      <View className='toolbar__item' onClick={props.onPlans}>
+        <Text className='toolbar__text'>方案</Text>
+      </View>
       <View className={item(!props.canUndo)} onClick={props.onUndo}>
         <Text className='toolbar__text'>撤销</Text>
       </View>
