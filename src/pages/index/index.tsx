@@ -208,9 +208,38 @@ export default function Index() {
         focusCell: focus,
       },
       sizeRef.current,
-      { sprite: spriteGetterRef.current || undefined },
+      {
+        sprite: spriteGetterRef.current || undefined,
+        simplified: interactingRef.current,
+      },
     )
     if (DEBUG_TAP) drawDebug(ctx)
+  }
+
+  /** 手势高频事件合帧：同一帧内的多次移动只重绘一次 */
+  const scheduleDraw = () => {
+    if (rafRef.current !== null) return
+    const canvas: any = canvasNodeRef.current
+    const request: ((cb: () => void) => number) | null =
+      canvas && typeof canvas.requestAnimationFrame === 'function'
+        ? canvas.requestAnimationFrame.bind(canvas)
+        : typeof requestAnimationFrame === 'function'
+          ? requestAnimationFrame
+          : null
+    if (!request) {
+      draw()
+      return
+    }
+    rafRef.current = request(() => {
+      rafRef.current = null
+      draw()
+    })
+  }
+
+  /** 手势结束：退出降级绘制并补一次完整画面（城镇名等） */
+  const endInteractionDraw = () => {
+    interactingRef.current = false
+    draw()
   }
 
   const refresh = () => {
@@ -281,6 +310,10 @@ export default function Index() {
   }
 
   const gestureRef = useRef<GestureMachine | null>(null)
+  /** 手势进行中（降级绘制，跳过文字排版） */
+  const interactingRef = useRef(false)
+  /** 已排队的动画帧 id，避免一帧内重复重绘 */
+  const rafRef = useRef<number | null>(null)
   if (!gestureRef.current) {
     gestureRef.current = new GestureMachine({
       onPan: (dx, dy) => {
@@ -290,9 +323,14 @@ export default function Index() {
           sizeRef.current,
           store.doc.gridN,
         )
-        draw()
+        interactingRef.current = true
+        scheduleDraw()
+      },
+      onPanEnd: () => {
+        endInteractionDraw()
       },
       onPinchStart: (mx, my) => {
+        interactingRef.current = true
         const world = screenToWorld(mx, my, viewRef.current, sizeRef.current)
         pinchRef.current = {
           scale0: viewRef.current.scale,
@@ -315,16 +353,16 @@ export default function Index() {
           s,
           store.doc.gridN,
         )
-        draw()
+        scheduleDraw()
       },
       onPinchEnd: () => {
         const v = viewRef.current
         const snapped = clampScale(v.scale)
         if (snapped !== v.scale) {
           viewRef.current = { ...v, scale: snapped }
-          draw()
         }
         pinchRef.current = null
+        endInteractionDraw()
         setTick((t) => t + 1)
       },
       onLongPress: (x, y) => {
@@ -436,7 +474,8 @@ export default function Index() {
     const unsubscribe = store.subscribe(onStoreChange)
 
     const sys: any = (Taro as any).getWindowInfo ? (Taro as any).getWindowInfo() : Taro.getSystemInfoSync()
-    dprRef.current = sys.pixelRatio || 1
+    // 位图分辨率上限 2x：3x 与 2x 在手机上几乎无差别，但每帧填充像素多出一倍有余
+    dprRef.current = Math.min(sys.pixelRatio || 1, 2)
 
     // 主动在菜单里展示「转发」「分享到朋友圈」（部分基础库默认只显示转发）
     const showShareMenu = (Taro as any).showShareMenu

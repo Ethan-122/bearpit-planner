@@ -14,6 +14,8 @@ export interface Point {
 
 export interface GestureCallbacks {
   onPan(dx: number, dy: number): void
+  /** 平移结束（手指抬起或触点全部离开画布） */
+  onPanEnd?(): void
   onPinchStart(midX: number, midY: number): void
   onPinch(factor: number, midX: number, midY: number): void
   onPinchEnd(): void
@@ -182,6 +184,11 @@ export class GestureMachine {
       this.cb.onDragEnd(last.x, last.y)
       return
     }
+    if (this.mode === 'pan') {
+      this.mode = 'idle'
+      if (this.cb.onPanEnd) this.cb.onPanEnd()
+      return
+    }
     if (this.mode === 'maybeTap') {
       const elapsed = this.clock() - this.startTime
       if (elapsed <= TAP_MAX_MS) this.cb.onTap(this.startPt.x, this.startPt.y)
@@ -192,6 +199,7 @@ export class GestureMachine {
   onTouchCancel(): void {
     this.clearTimer()
     if (this.mode === 'pinch') this.cb.onPinchEnd()
+    if (this.mode === 'pan' && this.cb.onPanEnd) this.cb.onPanEnd()
     if (this.mode === 'dragging') this.cb.onDragEnd(this.lastPt.x, this.lastPt.y)
     if (this.mode === 'ghostDrag') this.cb.onGhostEnd(this.lastPt.x, this.lastPt.y)
     this.mode = 'idle'

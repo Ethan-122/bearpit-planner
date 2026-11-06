@@ -2,8 +2,8 @@
  * 场景渲染 —— 画布实时渲染与图片导出共用同一函数（F-8 一致性的结构保障）
  * 绘制顺序：背景 → 网格底盘 → 势力蒙版 → 网格线 → 中心格 → 组件实体 → 选中/预览 → 图标与名称（水平正向）
  */
-import { Cell, COMP_SPECS, CompType, LayoutDoc, cellKey, displayName } from '../core/model'
-import { computeMaskCells } from '../core/mask'
+import { Cell, COMP_SPECS, CompType, LayoutDoc, displayName } from '../core/model'
+import { maskCellsOfFlag } from '../core/mask'
 import { CELL, Size, ViewTransform, Y_SQUEEZE, compCenterWorld, worldToScreen } from '../core/coords'
 import { COLORS, FONT_FAMILY } from './theme'
 import { drawIcon } from './sprites'
@@ -13,6 +13,37 @@ export interface DragPreview {
   c: number
   r: number
   valid: boolean
+}
+
+interface MaskCache {
+  cells: Cell[]
+  has(c: number, r: number): boolean
+}
+
+let maskCacheDoc: LayoutDoc | null = null
+let maskCache: MaskCache | null = null
+
+/**
+ * 势力范围按 doc 引用缓存：拖动/缩放时 doc 不变，避免每帧重建 Set 与字符串 key。
+ * 用数字下标（c * 128 + r）代替字符串，邻居判断不再产生临时字符串。
+ */
+function getMaskCache(doc: LayoutDoc): MaskCache {
+  if (maskCacheDoc === doc && maskCache) return maskCache
+  const seen = new Set<number>()
+  const cells: Cell[] = []
+  doc.comps.forEach((comp) => {
+    if (comp.type !== 'flag') return
+    maskCellsOfFlag(comp, doc.gridN).forEach((cell) => {
+      const k = cell.c * 128 + cell.r
+      if (seen.has(k)) return
+      seen.add(k)
+      cells.push(cell)
+    })
+  })
+  const has = (c: number, r: number) => seen.has(c * 128 + r)
+  maskCacheDoc = doc
+  maskCache = { cells, has }
+  return maskCache
 }
 
 export interface Scene {
@@ -27,6 +58,8 @@ export interface Scene {
 export interface RenderOptions {
   /** false 时跳过选中框与拖拽预览（导出用） */
   interactive?: boolean
+  /** 拖动/缩放过程中的降级绘制：跳过城镇名文字，松手后再补全 */
+  simplified?: boolean
   /** 取组件美术图片；未就绪时返回 null，退回矢量图标 */
   sprite?: (type: CompType) => any
 }
@@ -107,14 +140,11 @@ export function renderScene(
     ctx.rect(-half, -half, n * CELL, n * CELL)
     ctx.clip()
 
-    const covered = computeMaskCells(doc)
+    const mask = getMaskCache(doc)
     ctx.fillStyle = COLORS.maskFill
     ctx.globalAlpha = COLORS.maskFillAlpha
-    covered.forEach((key) => {
-      const parts = key.split(',')
-      const c = Number(parts[0])
-      const r = Number(parts[1])
-      ctx.fillRect(-half + c * CELL, -half + r * CELL, CELL, CELL)
+    mask.cells.forEach((cell) => {
+      ctx.fillRect(-half + cell.c * CELL, -half + cell.r * CELL, CELL, CELL)
     })
     // 总势力范围外轮廓：只描「邻居未被覆盖」的那些边。
     // 多面旗帜重叠时，重叠区内部不会出现线，视觉上是整块势力范围的一个外框。
@@ -122,13 +152,12 @@ export function renderScene(
     ctx.strokeStyle = COLORS.maskStroke
     ctx.lineWidth = 1.5 / view.scale
     ctx.beginPath()
-    covered.forEach((key) => {
-      const parts = key.split(',')
-      const c = Number(parts[0])
-      const r = Number(parts[1])
+    mask.cells.forEach((cell) => {
+      const c = cell.c
+      const r = cell.r
       const x = -half + c * CELL
       const y = -half + r * CELL
-      const has = (cc: number, rr: number) => covered.has(cellKey(cc, rr))
+      const has = mask.has
       if (!has(c, r - 1)) {
         ctx.moveTo(x, y)
         ctx.lineTo(x + CELL, y)
@@ -239,9 +268,12 @@ export function renderScene(
   }
 
   // 城镇名称：所有组件之后单独一遍，保证在任何图形之上（气泡允许遮挡建筑）
-  items.forEach((item) => {
-    if (item.comp.type === 'town') drawTownName(ctx, item.comp, COMP_SPECS.town.w, item.pt, view.scale)
-  })
+  // 拖动/缩放过程中跳过文字排版，松手后由调用方补一次完整绘制
+  if (!opts.simplified) {
+    items.forEach((item) => {
+      if (item.comp.type === 'town') drawTownName(ctx, item.comp, COMP_SPECS.town.w, item.pt, view.scale)
+    })
+  }
 
   ctx.restore()
 }
