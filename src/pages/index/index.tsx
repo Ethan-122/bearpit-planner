@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Canvas, View, Text, Image } from '@tarojs/components'
-import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
+import Taro, { useRouter, useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 import {
   CELL,
   Point,
@@ -33,6 +33,7 @@ import {
   setDraftDirty,
 } from '../../services/storage'
 import { buildExportImage, openAlbumSetting, saveToAlbum } from '../../services/exporter'
+import { SHARE_CODE_SAFE_LEN, decodeDoc, encodeDoc } from '../../services/shareCode'
 import TopBar from '../../components/TopBar'
 import Toolbar from '../../components/Toolbar'
 import PlacePalette from '../../components/PlacePalette'
@@ -61,15 +62,28 @@ export default function Index() {
   }
   const store = storeRef.current
 
-  // 转发给朋友：标题带上当前布局统计，图片默认用页面截图
-  useShareAppMessage(() => ({
-    title: `熊坑规划工具 · ${store.townCount} 城镇 / ${store.flagCount} 旗帜`,
-    path: '/pages/index/index',
-  }))
+  // 转发给朋友：path 带上方案码，好友点开可直接载入
+  useShareAppMessage(() => {
+    const code = encodeDoc(store.doc)
+    if (code.length > SHARE_CODE_SAFE_LEN) {
+      return {
+        title: `熊坑规划工具 · ${store.townCount} 城镇 / ${store.flagCount} 旗帜（布局较大，请在「方案」里复制分享码转发）`,
+        path: '/pages/index/index',
+      }
+    }
+    return {
+      title: `熊坑规划工具 · ${store.townCount} 城镇 / ${store.flagCount} 旗帜（点开可载入此布局）`,
+      path: `/pages/index/index?d=${code}`,
+    }
+  })
   // 分享到朋友圈
-  useShareTimeline(() => ({
-    title: '熊坑规划工具 · 玩家自制的熊坑布局规划',
-  }))
+  useShareTimeline(() => {
+    const code = encodeDoc(store.doc)
+    return {
+      title: '熊坑规划工具 · 玩家自制的熊坑布局规划',
+      query: code.length <= SHARE_CODE_SAFE_LEN ? `d=${code}` : '',
+    }
+  })
 
   const viewRef = useRef<ViewTransform>({ scale: 1, panX: 0, panY: 0 })
   const sizeRef = useRef<{ w: number; h: number }>({ w: 375, h: 667 })
@@ -113,6 +127,11 @@ export default function Index() {
   const [plans, setPlans] = useState<(PlanSlot | null)[]>(loadPlans)
   const [planSheetOpen, setPlanSheetOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
+
+  // 好友分享卡片带过来的方案码：先记下来，进入编辑后再询问是否载入（绝不静默覆盖画布）
+  const router = useRouter()
+  const params: any = router.params || {}
+  const sharedCodeRef = useRef<string>(params.d ? String(params.d) : '')
 
   const saverRef = useRef<ReturnType<typeof createAutoSaver> | null>(null)
   if (!saverRef.current) saverRef.current = createAutoSaver(setSaveStatus)
@@ -600,8 +619,53 @@ export default function Index() {
         if (resized || !ctxRef.current) refresh()
       })
     }, 120)
-    // 进入编辑后才询问是否恢复上次未保存的草稿
-    maybeRestoreDraft()
+    // 进入编辑后才询问：优先处理好友分享的布局，否则询问是否恢复上次未保存的草稿
+    if (sharedCodeRef.current) {
+      promptSharedLayout()
+    } else {
+      maybeRestoreDraft()
+    }
+  }
+
+  /** 载入一份文档并把视图复位（分享/导入共用） */
+  const applyLoadedDoc = (doc: LayoutDoc) => {
+    store.load(doc)
+    lastSavedDocRef.current = store.doc
+    viewRef.current = { ...viewRef.current, scale: 1, panX: 0, panY: 0 }
+    measureCanvas(() => {
+      viewRef.current = clampPan(viewRef.current, sizeRef.current, store.doc.gridN)
+      refresh()
+    })
+  }
+
+  /** 好友分享的布局：二次确认后才覆盖画布 */
+  const promptSharedLayout = () => {
+    const code = sharedCodeRef.current
+    sharedCodeRef.current = ''
+    const res = decodeDoc(code)
+    if (!res.ok) {
+      toast(`分享的布局无法打开：${res.error}`)
+      maybeRestoreDraft()
+      return
+    }
+    Taro.showModal({
+      title: '好友分享的布局',
+      content: `载入后会覆盖当前画布（已保存的方案不受影响）。`,
+      confirmText: '载入',
+      cancelText: '忽略',
+      success: (r) => {
+        if (!r.confirm) {
+          maybeRestoreDraft()
+          return
+        }
+        applyLoadedDoc(res.doc)
+        // 分享来的布局属于「未保存」，退出前会提醒存成方案
+        dirtyRef.current = true
+        setDirty(true)
+        setDraftDirty(true)
+        toast('已载入分享的布局')
+      },
+    })
   }
 
   // 触控坐标：只认画布相对坐标 t.x / t.y（微信 canvas 触摸事件的原生口径，
@@ -813,6 +877,53 @@ export default function Index() {
           toast('删除失败')
         }
       },
+    })
+  }
+
+  /** 把某个方案复制成方案码（发给好友 / 跨设备迁移） */
+  const handleCopyCode = (index: number) => {
+    const slot = plans[index]
+    if (!slot) return
+    const code = encodeDoc(slot.doc)
+    Taro.setClipboardData({ data: code })
+      .then(() => {
+        toast(code.length > SHARE_CODE_SAFE_LEN ? '方案码已复制（较长，建议直接粘贴发送）' : '方案码已复制，发给好友即可导入')
+      })
+      .catch(() => toast('复制失败，请重试'))
+  }
+
+  /** 从剪贴板粘贴方案码导入：解析成功且用户确认后才覆盖画布 */
+  const handleImportCode = () => {
+    Taro.getClipboardData({
+      success: (r: any) => {
+        const text = String((r && r.data) || '')
+        const res = decodeDoc(text)
+        if (!res.ok) {
+          toast(`导入失败：${res.error}`)
+          return
+        }
+        const doc = res.doc
+        Taro.showModal({
+          title: '导入分享方案',
+          content: `${doc.gridN}×${doc.gridN} · ${doc.comps.length} 个组件，导入后会覆盖当前画布。`,
+          confirmText: '导入',
+          cancelText: '取消',
+          success: (m) => {
+            if (!m.confirm) return
+            guardUnsaved(
+              () => {
+                applyLoadedDoc(doc)
+                markSaved()
+                clearLocal()
+                setPlanSheetOpen(false)
+                toast('已导入分享方案')
+              },
+              '导入会覆盖当前画布，是否先把当前内容保存为方案？',
+            )
+          },
+        })
+      },
+      fail: () => toast('读取剪贴板失败，请先复制方案码'),
     })
   }
 
@@ -1029,6 +1140,8 @@ export default function Index() {
           onLoad={handleLoadPlan}
           onRename={handleRenamePlan}
           onDelete={handleDeletePlan}
+          onCopyCode={handleCopyCode}
+          onImport={handleImportCode}
           onClose={() => {
             // 用户放弃「先保存再执行」的流程时，丢掉挂起的动作
             afterSaveRef.current = null

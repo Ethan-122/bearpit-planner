@@ -9,6 +9,10 @@ interface Props {
   onLoad: (index: number) => void
   onRename: (index: number) => void
   onDelete: (index: number) => void
+  /** 复制该方案为方案码（分享给好友 / 跨设备迁移） */
+  onCopyCode: (index: number) => void
+  /** 从剪贴板粘贴方案码导入 */
+  onImport: () => void
   onClose: () => void
 }
 
@@ -52,6 +56,11 @@ export default function PlanSheet(props: Props) {
                 </View>
               )}
               {slot && (
+                <View className='plan-btn' onClick={() => props.onCopyCode(i)}>
+                  <Text className='plan-btn__text'>分享码</Text>
+                </View>
+              )}
+              {slot && (
                 <View className='plan-btn' onClick={() => props.onDelete(i)}>
                   <Text className='plan-btn__text plan-btn__text--danger'>删除</Text>
                 </View>
@@ -64,6 +73,10 @@ export default function PlanSheet(props: Props) {
             </View>
           </View>
         ))}
+
+        <View className='plan-sheet__import' onClick={props.onImport}>
+          <Text className='plan-sheet__import-text'>粘贴方案码导入</Text>
+        </View>
 
         <View className='plan-sheet__close' onClick={props.onClose}>
           <Text className='plan-sheet__close-text'>完成</Text>
