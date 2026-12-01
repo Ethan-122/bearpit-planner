@@ -412,7 +412,9 @@ export default function Index() {
         drag.cell = target
         drag.valid = check.ok
         previewRef.current = { type: drag.type, c: target.c, r: target.r, valid: check.ok }
-        draw()
+        // 与平移一致：合帧重绘 + 降级绘制（跳过城镇名排版），丢手后补一次完整画面
+        interactingRef.current = true
+        scheduleDraw()
       },
       onDragEnd: () => {
         const drag = dragRef.current
@@ -426,7 +428,7 @@ export default function Index() {
           const check = validatePlacement(store.doc, drag.type, drag.cell, drag.id)
           toast(check.message)
         }
-        refresh()
+        endInteractionDraw()
       },
       onTap: (x, y) => {
         const cell = screenToCell(x, y, viewRef.current, sizeRef.current, store.doc.gridN)
@@ -462,10 +464,12 @@ export default function Index() {
         const cell = screenToCell(x, y, viewRef.current, sizeRef.current, store.doc.gridN)
         if (!cell) return
         setPending(cell)
-        draw()
+        interactingRef.current = true
+        scheduleDraw()
       },
       onGhostEnd: () => {
         // 虚影拖动结束：虚影留在原位，落位由「√」按钮触发
+        endInteractionDraw()
         setTick((t) => t + 1)
       },
     })
@@ -795,25 +799,42 @@ export default function Index() {
   }
 
   const handleSavePlan = (index: number) => {
-    const next = plans.slice()
-    const name = next[index] ? next[index]!.name : `方案${index + 1}`
-    next[index] = {
-      name,
-      savedAt: Date.now(),
-      doc: JSON.parse(JSON.stringify(store.doc)),
+    const slot = plans[index]
+    const doSave = () => {
+      const next = plans.slice()
+      const name = next[index] ? next[index]!.name : `方案${index + 1}`
+      next[index] = {
+        name,
+        savedAt: Date.now(),
+        doc: JSON.parse(JSON.stringify(store.doc)),
+      }
+      if (!savePlans(next)) {
+        toast('保存失败')
+        return
+      }
+      setPlans(next)
+      markSaved()
+      clearLocal()
+      setPlanSheetOpen(false)
+      toast(`已保存到 ${name}`)
+      const pending = afterSaveRef.current
+      afterSaveRef.current = null
+      if (pending) pending()
     }
-    if (!savePlans(next)) {
-      toast('保存失败')
+    // 已有内容的槽位先确认，避免误触把原方案覆盖掉
+    if (slot) {
+      Taro.showModal({
+        title: '保存方案',
+        content: `「${slot.name}」已有内容，确定用当前画布覆盖保存？`,
+        confirmText: '保存',
+        cancelText: '取消',
+        success: (r) => {
+          if (r.confirm) doSave()
+        },
+      })
       return
     }
-    setPlans(next)
-    markSaved()
-    clearLocal()
-    setPlanSheetOpen(false)
-    toast(`已保存到 ${name}`)
-    const pending = afterSaveRef.current
-    afterSaveRef.current = null
-    if (pending) pending()
+    doSave()
   }
 
   const handleLoadPlan = (index: number) => {

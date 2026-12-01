@@ -67,7 +67,7 @@ export default function PlanSheet(props: Props) {
               )}
               <View className='plan-btn plan-btn--primary' onClick={() => props.onSave(i)}>
                 <Text className='plan-btn__text plan-btn__text--primary'>
-                  {slot ? '覆盖' : '存入'}
+                  {slot ? '保存' : '存入'}
                 </Text>
               </View>
             </View>

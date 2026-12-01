@@ -16,6 +16,11 @@ export const COLORS = {
   textOnDark: '#ffffff',
   footerBg: '#f8fafc',
   footerText: '#64748b',
+  /** 导出「色块城镇」样式：围绕熊坑的圈层配色（一环黄 / 二环青 / 三环蓝 / 环外灰） */
+  ring1: '#f0be3d',
+  ring2: '#3fb3ad',
+  ring3: '#4a8fd0',
+  ringOuter: '#a6b4bd',
 } as const
 
 export const FONT_FAMILY =

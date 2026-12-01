@@ -34,7 +34,8 @@ export interface GestureCallbacks {
 
 export const TAP_MAX_DIST = 10
 export const TAP_MAX_MS = 300
-export const LONG_PRESS_MS = 350
+/** 长按进入拖拽的等待时间：过大会让「按住拖动」明显迟滞 */
+export const LONG_PRESS_MS = 220
 
 type Mode = 'idle' | 'maybeTap' | 'pan' | 'pinch' | 'dragging' | 'ghostDrag'
 
