@@ -2,7 +2,7 @@
  * 数据模型与组件规格表（唯一数据来源）
  * 纯数据 + 纯函数，不依赖 Taro / React / DOM
  */
-export type CompType = 'pit' | 'flag' | 'town' | 'mountain' | 'water'
+export type CompType = 'pit' | 'flag' | 'town' | 'mine' | 'mountain' | 'water'
 
 export interface CompSpec {
   type: CompType
@@ -24,15 +24,16 @@ export const COMP_SPECS: Record<CompType, CompSpec> = {
   pit: { type: 'pit', label: '熊坑', w: 3, h: 3, deletable: false, terrain: false, unique: true },
   flag: { type: 'flag', label: '联盟旗帜', w: 1, h: 1, deletable: true, terrain: false, unique: false },
   town: { type: 'town', label: '城镇', w: 2, h: 2, deletable: true, terrain: false, unique: false },
+  mine: { type: 'mine', label: '联盟矿场', w: 2, h: 2, deletable: true, terrain: false, unique: false },
   mountain: { type: 'mountain', label: '山体', w: 1, h: 1, deletable: true, terrain: true, unique: false },
   water: { type: 'water', label: '水域', w: 1, h: 1, deletable: true, terrain: true, unique: false },
 }
 
 /** 工具栏/气泡内的组件顺序 */
-export const COMP_ORDER: CompType[] = ['pit', 'flag', 'town', 'mountain', 'water']
+export const COMP_ORDER: CompType[] = ['pit', 'flag', 'town', 'mine', 'mountain', 'water']
 
 /** 气泡中可直接新增的类型（熊坑全局唯一且初始已存在，不可再加） */
-export const ADDABLE_TYPES: CompType[] = ['flag', 'town', 'mountain', 'water']
+export const ADDABLE_TYPES: CompType[] = ['flag', 'town', 'mine', 'mountain', 'water']
 
 export const GRID_SIZES = [21, 31, 41, 51]
 export const DEFAULT_GRID_N = 31

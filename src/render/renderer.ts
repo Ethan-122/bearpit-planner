@@ -141,6 +141,7 @@ const SPRITE_BASE_W: Record<CompType, number> = {
   pit: 0.965,
   flag: 0.86,
   town: 0.85,
+  mine: 0.95,
   mountain: 0.992,
   water: 0.938,
 }
@@ -148,6 +149,7 @@ const SPRITE_FILL: Record<CompType, number> = {
   pit: 0.652,
   flag: 0.508,
   town: 0.56,
+  mine: 0.63,
   mountain: 1.035,
   water: 1.035,
 }
@@ -156,6 +158,7 @@ const SPRITE_OFFSET: Record<CompType, { x: number; y: number }> = {
   pit: { x: 0.03, y: 0.03 },
   flag: { x: 0, y: 0 },
   town: { x: 0, y: 0 },
+  mine: { x: 0, y: 0 },
   mountain: { x: 0, y: 0 },
   water: { x: 0, y: 0 },
 }
@@ -164,6 +167,7 @@ const SPRITE_WIDTH_SCALE: Record<CompType, number> = {
   pit: 1,
   flag: 1,
   town: 1,
+  mine: 1,
   mountain: 0.9,
   water: 0.9,
 }
@@ -256,14 +260,14 @@ export function renderScene(
   if (opts.ringBlocks) {
     const levels = buildRingLevels(doc)
     doc.comps.forEach((comp) => {
-      if (comp.type !== 'town') return
-      const spec = COMP_SPECS.town
-      const level = levels.get(comp.id) || 99
+      if (comp.type !== 'town' && comp.type !== 'mine') return
+      const spec = COMP_SPECS[comp.type]
       const x = -half + comp.c * CELL
       const y = -half + comp.r * CELL
-      ctx.fillStyle = ringColor(level)
+      // 城镇按圈层配色，矿场固定浅红
+      ctx.fillStyle = comp.type === 'mine' ? COLORS.ringMine : ringColor(levels.get(comp.id) || 99)
       ctx.fillRect(x, y, spec.w * CELL, spec.h * CELL)
-      // 白色细边：让相邻城镇块彼此分开，贴近参考图的卡片感
+      // 白色细边：让相邻色块彼此分开，贴近参考图的卡片感
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
       ctx.lineWidth = 2 / view.scale
       ctx.strokeRect(x + 1 / view.scale, y + 1 / view.scale, spec.w * CELL - 2 / view.scale, spec.h * CELL - 2 / view.scale)
@@ -317,8 +321,8 @@ export function renderScene(
   })
   items.sort((a, b) => a.pt.y - b.pt.y)
   items.forEach((item) => {
-    // 色块城镇样式下不贴城镇美术图，避免遮住名字
-    if (opts.ringBlocks && item.comp.type === 'town') return
+    // 色块样式下不贴城镇/矿场美术图，避免遮住名字
+    if (opts.ringBlocks && (item.comp.type === 'town' || item.comp.type === 'mine')) return
     drawCompVisual(ctx, item.comp.type, COMP_SPECS[item.comp.type], item.pt, view.scale, sprite)
   })
 
@@ -337,11 +341,11 @@ export function renderScene(
   // 拖动/缩放过程中跳过文字排版，松手后由调用方补一次完整绘制
   if (!opts.simplified) {
     items.forEach((item) => {
-      if (item.comp.type === 'town') {
+      if (item.comp.type === 'town' || (opts.ringBlocks && item.comp.type === 'mine')) {
         drawTownName(
           ctx,
           item.comp,
-          COMP_SPECS.town.w,
+          COMP_SPECS[item.comp.type].w,
           item.pt,
           view.scale,
           opts.nameBoost,
@@ -401,7 +405,7 @@ function drawTownName(
   boost = 1,
   block = false,
 ): void {
-  const text = displayName(comp as any)
+  const text = comp.type === 'mine' ? '联盟矿场' : displayName(comp as any)
   // 色块样式下没有深色底板，字号可以更大；断行宽度用 2×2 菱形在屏幕上的横向对角线
   const baseSize = Math.max(8, CELL * (block ? 0.46 : 0.34) * scale)
   const maxWidth = block

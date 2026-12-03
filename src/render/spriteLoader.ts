@@ -8,6 +8,7 @@ import { CompType } from '../core/model'
 import pitSrc from '../assets/comps/pit.png'
 import bannerSrc from '../assets/comps/banner.png'
 import townSrc from '../assets/comps/city2.png'
+import mineSrc from '../assets/comps/mine.png'
 import mountainSrc from '../assets/comps/mountain.png'
 import waterSrc from '../assets/comps/water.png'
 
@@ -15,11 +16,12 @@ const SOURCES: Record<CompType, string> = {
   pit: pitSrc,
   flag: bannerSrc,
   town: townSrc,
+  mine: mineSrc,
   mountain: mountainSrc,
   water: waterSrc,
 }
 
-const ALL_TYPES: CompType[] = ['pit', 'flag', 'town', 'mountain', 'water']
+const ALL_TYPES: CompType[] = ['pit', 'flag', 'town', 'mine', 'mountain', 'water']
 
 /** 拿到的 src 需要转成小程序可读取的包内路径 */
 function toCanvasPath(src: string): string {

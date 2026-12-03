@@ -37,7 +37,7 @@ export interface ExportSize {
   panY: number
 }
 
-/** 城镇 + 熊坑的包围盒，外扩少量留白；旗帜/山水不参与，避免画面被外围组件拉大 */
+/** 城镇/熊坑/矿场的包围盒，外扩少量留白；旗帜与山水不参与，避免画面被外围组件拉大 */
 function contentRange(doc: LayoutDoc) {
   const n = doc.gridN
   let c0 = n
@@ -45,7 +45,7 @@ function contentRange(doc: LayoutDoc) {
   let c1 = 0
   let r1 = 0
   doc.comps.forEach((comp) => {
-    if (comp.type !== 'town' && comp.type !== 'pit') return
+    if (comp.type !== 'town' && comp.type !== 'pit' && comp.type !== 'mine') return
     const spec = COMP_SPECS[comp.type]
     c0 = Math.min(c0, comp.c)
     r0 = Math.min(r0, comp.r)

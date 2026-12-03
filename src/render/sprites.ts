@@ -43,6 +43,9 @@ export function drawIcon(
     case 'town':
       drawTown(ctx, s, variant % 3)
       break
+    case 'mine':
+      drawMine(ctx, s)
+      break
     case 'mountain':
       drawMountain(ctx, s, variant % 3)
       break
@@ -457,6 +460,64 @@ function drawTown(ctx: any, s: number, v: number): void {
     diamond(ctx, baseR)
     ctx.stroke()
   }
+}
+
+/* ============================================================
+ * 联盟矿场：雪山 + 矿洞拱门 + 铁轨（2×2）
+ * 仅在美术资源尚未加载时作为兜底图标
+ * ============================================================ */
+function drawMine(ctx: any, s: number): void {
+  // 山体
+  ctx.fillStyle = '#475569'
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.44, s * 0.22)
+  ctx.lineTo(-s * 0.30, -s * 0.16)
+  ctx.lineTo(-s * 0.08, -s * 0.30)
+  ctx.lineTo(s * 0.12, -s * 0.16)
+  ctx.lineTo(s * 0.30, s * 0.04)
+  ctx.lineTo(s * 0.42, s * 0.22)
+  ctx.closePath()
+  ctx.fill()
+  // 雪顶
+  ctx.fillStyle = '#f1f5f9'
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.30, -s * 0.16)
+  ctx.lineTo(-s * 0.08, -s * 0.30)
+  ctx.lineTo(s * 0.12, -s * 0.16)
+  ctx.lineTo(s * 0.02, -s * 0.10)
+  ctx.lineTo(-s * 0.08, -s * 0.18)
+  ctx.lineTo(-s * 0.20, -s * 0.10)
+  ctx.closePath()
+  ctx.fill()
+  // 矿洞拱门
+  ctx.fillStyle = '#0f172a'
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.14, s * 0.22)
+  ctx.lineTo(-s * 0.14, s * 0.02)
+  ctx.quadraticCurveTo(0, -s * 0.10, s * 0.14, s * 0.02)
+  ctx.lineTo(s * 0.14, s * 0.22)
+  ctx.closePath()
+  ctx.fill()
+  // 铁轨
+  ctx.strokeStyle = '#92400e'
+  ctx.lineWidth = lw(s, 0.03)
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.02, s * 0.22)
+  ctx.lineTo(s * 0.30, s * 0.06)
+  ctx.moveTo(s * 0.08, s * 0.24)
+  ctx.lineTo(s * 0.40, s * 0.08)
+  ctx.stroke()
+  // 描边
+  ctx.strokeStyle = '#1e293b'
+  ctx.lineWidth = lw(s, 0.02)
+  ctx.beginPath()
+  ctx.moveTo(-s * 0.44, s * 0.22)
+  ctx.lineTo(-s * 0.30, -s * 0.16)
+  ctx.lineTo(-s * 0.08, -s * 0.30)
+  ctx.lineTo(s * 0.12, -s * 0.16)
+  ctx.lineTo(s * 0.30, s * 0.04)
+  ctx.lineTo(s * 0.42, s * 0.22)
+  ctx.stroke()
 }
 
 /* ============================================================

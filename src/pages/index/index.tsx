@@ -613,22 +613,25 @@ export default function Index() {
   }
 
   const handleEnter = () => {
-    setEntered(true)
-    // 进入后重新测量画布尺寸，避免初始测量时布局未稳定
-    measureCanvas((resized) => {
-      if (resized) refresh()
-    })
+    // 让卡片按下反馈（变暗 + 微缩）完整播放后再切换页面，给用户明确的「被点中」确认感
     setTimeout(() => {
+      setEntered(true)
+      // 进入后重新测量画布尺寸，避免初始测量时布局未稳定
       measureCanvas((resized) => {
-        if (resized || !ctxRef.current) refresh()
+        if (resized) refresh()
       })
-    }, 120)
-    // 进入编辑后才询问：优先处理好友分享的布局，否则询问是否恢复上次未保存的草稿
-    if (sharedCodeRef.current) {
-      promptSharedLayout()
-    } else {
-      maybeRestoreDraft()
-    }
+      setTimeout(() => {
+        measureCanvas((resized) => {
+          if (resized || !ctxRef.current) refresh()
+        })
+      }, 120)
+      // 进入编辑后才询问：优先处理好友分享的布局，否则询问是否恢复上次未保存的草稿
+      if (sharedCodeRef.current) {
+        promptSharedLayout()
+      } else {
+        maybeRestoreDraft()
+      }
+    }, 180)
   }
 
   /** 载入一份文档并把视图复位（分享/导入共用） */
@@ -1150,7 +1153,7 @@ export default function Index() {
       )}
 
       {tick >= 0 && selection && !pendingCell && (
-        <Text className='selection-tip'>已选中：{selection.type === 'pit' ? '熊坑' : selection.type === 'flag' ? '联盟旗帜' : selection.type === 'town' ? '城镇' : selection.type === 'mountain' ? '山体' : '水域'}</Text>
+        <Text className='selection-tip'>已选中：{selection.type === 'pit' ? '熊坑' : selection.type === 'flag' ? '联盟旗帜' : selection.type === 'town' ? '城镇' : selection.type === 'mine' ? '联盟矿场' : selection.type === 'mountain' ? '山体' : '水域'}</Text>
       )}
 
       {planSheetOpen && (
@@ -1175,12 +1178,44 @@ export default function Index() {
 
       {!entered && (
         <View className='landing'>
-          <View className='landing__head'>
-            <Text className='landing__title'>规划工具</Text>
+          {/* 顶部问候区 */}
+          <View className='landing__hero'>
+            <View className='landing__hero-text'>
+              <Text className='landing__hero-title'>热爱生活，热爱游戏</Text>
+              <Text className='landing__hero-sub'>又是为爱发电的一天 ~</Text>
+            </View>
+            <View className='landing__avatar'>
+              <Text className='landing__avatar-emoji'>🐻</Text>
+            </View>
           </View>
-          <View className='landing__btn' onClick={handleEnter}>
-            <Text className='landing__btn-text'>熊坑规划</Text>
+
+          {/* 功能入口气泡 */}
+          <View className='landing__cards'>
+            <View className='landing__card landing__card--primary' onClick={handleEnter}>
+              <View className='landing__card-icon landing__card-icon--bear'>
+                <Text className='landing__card-emoji'>🐻</Text>
+              </View>
+              <View className='landing__card-body'>
+                <Text className='landing__card-title'>熊坑规划</Text>
+                <Text className='landing__card-desc'>等轴测布局 · 圈层配色 · 高清导出</Text>
+              </View>
+              <View className='landing__card-arrow'>›</View>
+            </View>
+
+            <View className='landing__card landing__card--disabled'>
+              <View className='landing__card-icon landing__card-icon--tool'>
+                <Text className='landing__card-emoji'>🎨</Text>
+              </View>
+              <View className='landing__card-body'>
+                <Text className='landing__card-title'>图案设计</Text>
+                <Text className='landing__card-desc'>旗帜设计 · 创意图案</Text>
+              </View>
+              <View className='landing__card-badge'>开发中</View>
+            </View>
           </View>
+
+          {/* 底部声明 */}
+          <Text className='landing__foot'>玩家自制工具</Text>
         </View>
       )}
     </View>

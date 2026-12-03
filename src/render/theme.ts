@@ -21,6 +21,8 @@ export const COLORS = {
   ring2: '#3fb3ad',
   ring3: '#4a8fd0',
   ringOuter: '#a6b4bd',
+  /** 联盟矿场固定用浅红色块，与圈层色区分 */
+  ringMine: '#efa3a3',
 } as const
 
 export const FONT_FAMILY =

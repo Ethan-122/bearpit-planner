@@ -85,39 +85,188 @@
   z-index: 80;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  padding-top: 180rpx;
-  background: #ffffff;
+  padding: calc(env(safe-area-inset-top) + 80rpx) 48rpx calc(env(safe-area-inset-bottom) + 60rpx);
+  background: linear-gradient(165deg, #e0ecf7 0%, #f4f8fc 35%, #ffffff 100%);
 
-  &__head {
+  /* —— 顶部问候区 —— */
+  &__hero {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  &__hero-text {
     display: flex;
     flex-direction: column;
-    align-items: center;
+    gap: 12rpx;
   }
 
-  &__title {
-    font-size: 72rpx;
+  &__hero-title {
+    font-size: 52rpx;
     font-weight: 700;
     color: #0f172a;
-    letter-spacing: 12rpx;
+    letter-spacing: 2rpx;
+    line-height: 1.3;
   }
 
-  &__btn {
-    width: 360rpx;
-    height: 104rpx;
-    margin: auto 0;
-    border-radius: 52rpx;
-    background: #0ea5e9;
+  &__hero-sub {
+    font-size: 26rpx;
+    color: #64748b;
+    letter-spacing: 1rpx;
+  }
+
+  &__avatar {
+    width: 96rpx;
+    height: 96rpx;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
     display: flex;
     align-items: center;
     justify-content: center;
+    box-shadow: 0 6rpx 20rpx rgba(14, 165, 233, 0.35);
+    flex-shrink: 0;
   }
 
-  &__btn-text {
-    font-size: 34rpx;
+  &__avatar-emoji {
+    font-size: 48rpx;
+    line-height: 1;
+  }
+
+  /* —— 功能入口卡片容器 —— */
+  &__cards {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 36rpx;
+    padding: 40rpx 0;
+  }
+
+  /* —— 单个气泡卡片 —— */
+  &__card {
+    display: flex;
+    align-items: center;
+    padding: 44rpx 36rpx;
+    border-radius: 28rpx;
+    background: #ffffff;
+    box-shadow:
+      0 2rpx 8rpx rgba(15, 23, 42, 0.04),
+      0 16rpx 40rpx rgba(15, 23, 42, 0.08);
+    transition: transform 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+
+    /* 按下反馈：整体变暗（微信小程序 :active 有效） */
+    &:active {
+      filter: brightness(0.90);
+      transform: scale(0.985);
+      box-shadow:
+        0 2rpx 8rpx rgba(15, 23, 42, 0.06),
+        0 8rpx 20rpx rgba(15, 23, 42, 0.10);
+    }
+
+    &--primary {
+      position: relative;
+      overflow: hidden;
+
+      /* 左侧彩色装饰条 */
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 8rpx;
+        background: linear-gradient(180deg, #0ea5e9 0%, #6366f1 100%);
+        border-radius: 28rpx 0 0 28rpx;
+      }
+    }
+
+    /* 禁用态：整体灰调，去掉阴影（或保留很浅的），也不响应点击变暗 */
+    &--disabled {
+      background: #f1f5f9;
+      box-shadow: none;
+      cursor: default;
+      pointer-events: none; /* 点击无效 */
+
+      .landing__card-title,
+      .landing__card-desc {
+        color: #94a3b8;
+      }
+
+      &:active {
+        filter: none;
+        transform: none;
+      }
+    }
+  }
+
+  &__card-icon {
+    width: 96rpx;
+    height: 96rpx;
+    border-radius: 22rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-right: 28rpx;
+
+    &--bear {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.14) 0%, rgba(99, 102, 241, 0.14) 100%);
+    }
+
+    &--tool {
+      background: rgba(148, 163, 184, 0.18);
+    }
+  }
+
+  &__card-emoji {
+    font-size: 48rpx;
+    line-height: 1;
+  }
+
+  &__card-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8rpx;
+  }
+
+  &__card-title {
+    font-size: 36rpx;
     font-weight: 600;
-    color: #ffffff;
-    letter-spacing: 4rpx;
+    color: #0f172a;
+    letter-spacing: 1rpx;
+  }
+
+  &__card-desc {
+    font-size: 24rpx;
+    color: #64748b;
+    letter-spacing: 0.5rpx;
+  }
+
+  &__card-arrow {
+    font-size: 52rpx;
+    color: #cbd5e1;
+    font-weight: 300;
+    line-height: 1;
+    margin-left: 8rpx;
+  }
+
+  &__card-badge {
+    padding: 6rpx 16rpx;
+    border-radius: 20rpx;
+    font-size: 20rpx;
+    color: #94a3b8;
+    background: rgba(148, 163, 184, 0.22);
+    letter-spacing: 1rpx;
+  }
+
+  /* —— 底部声明 —— */
+  &__foot {
+    text-align: center;
+    font-size: 22rpx;
+    color: #94a3b8;
+    letter-spacing: 2rpx;
+    padding-top: 20rpx;
   }
 }

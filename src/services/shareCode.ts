@@ -25,6 +25,7 @@ const TYPE_CHARS: Record<CompType, string> = {
   pit: 'p',
   flag: 'f',
   town: 't',
+  mine: 'M',
   mountain: 'm',
   water: 'w',
 }
@@ -33,6 +34,7 @@ const CHAR_TYPES: Record<string, CompType> = {
   p: 'pit',
   f: 'flag',
   t: 'town',
+  M: 'mine',
   m: 'mountain',
   w: 'water',
 }
