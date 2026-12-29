@@ -32,8 +32,81 @@ export const COMP_SPECS: Record<CompType, CompSpec> = {
 /** 工具栏/气泡内的组件顺序 */
 export const COMP_ORDER: CompType[] = ['pit', 'flag', 'town', 'mine', 'mountain', 'water']
 
-/** 气泡中可直接新增的类型（熊坑全局唯一且初始已存在，不可再加） */
-export const ADDABLE_TYPES: CompType[] = ['flag', 'town', 'mine', 'mountain', 'water']
+/** 组件中文名（唯一来源，避免调用方重复写三元表达式） */
+export function typeLabel(type: CompType): string {
+  return COMP_SPECS[type].label
+}
+
+/** 地球（城镇装扮）的等级：一至六阶 */
+export type EarthTier = 1 | 2 | 3 | 4 | 5 | 6
+
+export const EARTH_TIERS: EarthTier[] = [1, 2, 3, 4, 5, 6]
+
+/** 地球加成半径（格）：一二阶 2 格，三四五阶 4 格，六阶 6 格 */
+const EARTH_RADIUS: Record<EarthTier, number> = { 1: 2, 2: 2, 3: 4, 4: 4, 5: 4, 6: 6 }
+
+export function earthRadius(tier: EarthTier): number {
+  return EARTH_RADIUS[tier]
+}
+
+/** 加成覆盖总边长（格）：自身 2×2 + 四周各辐射 r 格 */
+export function earthSpan(tier: EarthTier): number {
+  return COMP_SPECS.town.w + earthRadius(tier) * 2
+}
+
+/** 等级中文名：一阶 / 三阶 … */
+export function earthTierLabel(tier: EarthTier): string {
+  return ['一', '二', '三', '四', '五', '六'][tier - 1] + '阶'
+}
+
+/** 规范化等级输入，非法返回 null */
+export function normalizeEarthTier(raw: any): EarthTier | null {
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 1 || n > 6) return null
+  return n as EarthTier
+}
+
+/** 是否为地球装扮的城镇 */
+export function isEarth(comp: { type: CompType; earthTier?: EarthTier }): boolean {
+  return comp.type === 'town' && comp.earthTier != null
+}
+
+/** 调色板入口：地球与普通城镇共用 town 类型，仅装扮不同 */
+export type PaletteKey = 'flag' | 'town' | 'earth' | 'mine' | 'mountain' | 'water'
+
+export const PALETTE_PRIMARY: PaletteKey[] = ['flag', 'town', 'earth', 'mine']
+/** 山体与水域在面板中缩小并上下堆叠，占用同一列 */
+export const PALETTE_TERRAIN: PaletteKey[] = ['mountain', 'water']
+
+export interface PaletteItem {
+  label: string
+  w: number
+  h: number
+  type: CompType
+}
+
+export function paletteItem(key: PaletteKey): PaletteItem {
+  if (key === 'earth') return { label: '地球', w: 2, h: 2, type: 'town' }
+  const spec = COMP_SPECS[key]
+  return { label: spec.label, w: spec.w, h: spec.h, type: spec.type }
+}
+
+/** 渲染资源键：城镇按地球阶数分三套美术 */
+export type SpriteKey = CompType | 'earth1' | 'earth2' | 'earth3'
+
+export function spriteKeyOf(comp: { type: CompType; earthTier?: EarthTier }): SpriteKey {
+  if (comp.type === 'town' && comp.earthTier != null) {
+    if (comp.earthTier <= 2) return 'earth1'
+    if (comp.earthTier <= 5) return 'earth2'
+    return 'earth3'
+  }
+  return comp.type
+}
+
+/** 地球加成范围的画布显示模式 */
+export type EarthRangeMode = 'always' | 'selected' | 'hidden'
+export const DEFAULT_EARTH_RANGE_MODE: EarthRangeMode = 'always'
+const EARTH_RANGE_MODES: EarthRangeMode[] = ['always', 'selected', 'hidden']
 
 export const GRID_SIZES = [21, 31, 41, 51]
 export const DEFAULT_GRID_N = 31
@@ -56,12 +129,16 @@ export interface PlacedComp {
   r: number
   /** 仅城镇使用 */
   name?: string
+  /** 仅城镇使用：地球装扮的等级（存在即为地球） */
+  earthTier?: EarthTier
 }
 
 export interface LayoutDoc {
   version: number
   gridN: number
   showMask: boolean
+  /** 地球加成范围的显示模式（仅影响画布，不影响导出） */
+  earthRangeMode: EarthRangeMode
   comps: PlacedComp[]
   updatedAt: number
 }
@@ -121,6 +198,7 @@ export function createDefaultDoc(gridN: number = DEFAULT_GRID_N, now: number = D
     version: DATA_VERSION,
     gridN,
     showMask: true,
+    earthRangeMode: DEFAULT_EARTH_RANGE_MODE,
     comps: [{ id: makeId(), type: 'pit', c: anchor.c, r: anchor.r }],
     updatedAt: now,
   }
@@ -131,6 +209,7 @@ export function cloneDoc(doc: LayoutDoc): LayoutDoc {
     version: doc.version,
     gridN: doc.gridN,
     showMask: doc.showMask,
+    earthRangeMode: doc.earthRangeMode,
     comps: doc.comps.map((c) => ({ ...c })),
     updatedAt: doc.updatedAt,
   }
@@ -177,7 +256,11 @@ export function migrateDoc(raw: any): LayoutDoc | null {
     const spec = COMP_SPECS[type]
     if (c < 0 || r < 0 || c + spec.w > gridN || r + spec.h > gridN) continue
     const comp: PlacedComp = { id: String(item.id || makeId()), type, c, r }
-    if (type === 'town') comp.name = normalizeName(String(item.name || ''))
+    if (type === 'town') {
+      comp.name = normalizeName(String(item.name || ''))
+      const tier = normalizeEarthTier(item.earthTier)
+      if (tier) comp.earthTier = tier
+    }
     comps.push(comp)
   }
   // 熊坑兜底：必须恰好一个
@@ -195,6 +278,7 @@ export function migrateDoc(raw: any): LayoutDoc | null {
     version: DATA_VERSION,
     gridN,
     showMask: raw.showMask !== false,
+    earthRangeMode: EARTH_RANGE_MODES.includes(raw.earthRangeMode) ? raw.earthRangeMode : DEFAULT_EARTH_RANGE_MODE,
     comps,
     updatedAt: Number(raw.updatedAt) || Date.now(),
   }

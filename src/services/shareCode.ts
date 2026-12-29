@@ -9,6 +9,8 @@ import {
   COMP_SPECS,
   CompType,
   DATA_VERSION,
+  DEFAULT_EARTH_RANGE_MODE,
+  EarthTier,
   GRID_SIZES,
   LayoutDoc,
   PlacedComp,
@@ -37,6 +39,17 @@ const CHAR_TYPES: Record<string, CompType> = {
   M: 'mine',
   m: 'mountain',
   w: 'water',
+}
+
+/** 地球（城镇装扮）用 A–F 表示一至六阶，避免与普通城镇 t 冲突 */
+const EARTH_CHARS = ['A', 'B', 'C', 'D', 'E', 'F']
+const CHAR_EARTH: Record<string, EarthTier> = {
+  A: 1,
+  B: 2,
+  C: 3,
+  D: 4,
+  E: 5,
+  F: 6,
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
@@ -155,7 +168,11 @@ function coord(n: number): string {
 /** 把布局编码成方案码 */
 export function encodeDoc(doc: LayoutDoc): string {
   const items = doc.comps.map((comp) => {
-    let s = `${TYPE_CHARS[comp.type]}${coord(comp.c)}${coord(comp.r)}`
+    const ch =
+      comp.type === 'town' && comp.earthTier != null
+        ? EARTH_CHARS[comp.earthTier - 1]
+        : TYPE_CHARS[comp.type]
+    let s = `${ch}${coord(comp.c)}${coord(comp.r)}`
     if (comp.type === 'town' && comp.name) s += `_${b64Encode(comp.name)}`
     return s
   })
@@ -208,7 +225,12 @@ export function decodeDoc(code: string): DecodeResult {
   for (let i = 0; i < rawItems.length; i++) {
     const item = rawItems[i]
     if (item.length < 5) return fail('组件数据无效')
-    const type = CHAR_TYPES[item[0]]
+    let type = CHAR_TYPES[item[0]]
+    let earthTier: EarthTier | undefined
+    if (!type && CHAR_EARTH[item[0]] !== undefined) {
+      type = 'town'
+      earthTier = CHAR_EARTH[item[0]]
+    }
     if (!type) return fail('组件类型无效')
     const c = parseInt(item.slice(1, 3), 36)
     const r = parseInt(item.slice(3, 5), 36)
@@ -245,7 +267,7 @@ export function decodeDoc(code: string): DecodeResult {
       if (pitCount > 1) return fail('熊坑只能有一个')
     }
 
-    comps.push({ id: makeId(), type, c, r, name })
+    comps.push({ id: makeId(), type, c, r, name, earthTier })
   }
 
   if (pitCount !== 1) return fail('方案缺少熊坑')
@@ -256,6 +278,7 @@ export function decodeDoc(code: string): DecodeResult {
       version: DATA_VERSION,
       gridN,
       showMask,
+      earthRangeMode: DEFAULT_EARTH_RANGE_MODE,
       comps,
       updatedAt: Date.now(),
     },

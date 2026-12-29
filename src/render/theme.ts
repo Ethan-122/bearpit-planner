@@ -25,5 +25,18 @@ export const COLORS = {
   ringMine: '#efa3a3',
 } as const
 
+/** 地球加成范围：一至六阶各一色，色相拉开便于区分 */
+export const EARTH_RANGE_COLORS = [
+  '#06b6d4',
+  '#3b82f6',
+  '#8b5cf6',
+  '#d946ef',
+  '#f43f5e',
+  '#f59e0b',
+] as const
+
+/** 地球范围填充透明度 */
+export const EARTH_RANGE_ALPHA = 0.22
+
 export const FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif'

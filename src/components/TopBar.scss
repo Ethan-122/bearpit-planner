@@ -56,6 +56,29 @@
     align-items: center;
   }
 
+  &__display {
+    padding: 10rpx 22rpx;
+    margin-right: 16rpx;
+    border-radius: 999rpx;
+    background: linear-gradient(135deg, #6366f1 0%, #0ea5e9 100%);
+    box-shadow: 0 6rpx 14rpx rgba(59, 130, 246, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      opacity: 0.85;
+      transform: scale(0.96);
+    }
+  }
+
+  &__display-text {
+    font-size: 22rpx;
+    font-weight: 600;
+    color: #ffffff;
+    letter-spacing: 1rpx;
+  }
+
   &__stat {
     font-size: 22rpx;
     color: #475569;

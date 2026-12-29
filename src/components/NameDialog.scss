@@ -37,6 +37,85 @@
     color: #94a3b8;
   }
 
+  /* 装扮 / 等级 */
+  &__section {
+    margin-top: 20rpx;
+  }
+
+  &__section-label {
+    display: block;
+    font-size: 22rpx;
+    color: #64748b;
+  }
+
+  &__chips {
+    display: flex;
+    margin-top: 10rpx;
+  }
+
+  &__chip {
+    flex: 1;
+    height: 64rpx;
+    margin-right: 12rpx;
+    border-radius: 12rpx;
+    background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &--active {
+      background: #0ea5e9;
+    }
+  }
+
+  &__chip-text {
+    font-size: 24rpx;
+    color: #334155;
+  }
+
+  &__chip--active &__chip-text {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  &__tiers {
+    display: flex;
+    margin-top: 10rpx;
+  }
+
+  &__tier {
+    flex: 1;
+    height: 60rpx;
+    margin-right: 8rpx;
+    border-radius: 10rpx;
+    background: #eef2ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:last-child {
+      margin-right: 0;
+    }
+
+    &--active {
+      background: #4338ca;
+    }
+  }
+
+  &__tier-text {
+    font-size: 22rpx;
+    color: #4338ca;
+  }
+
+  &__tier--active &__tier-text {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
   &__actions {
     display: flex;
     margin-top: 28rpx;

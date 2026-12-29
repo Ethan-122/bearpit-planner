@@ -6,12 +6,15 @@ import {
   COMP_SPECS,
   Cell,
   CompType,
+  EarthRangeMode,
+  EarthTier,
   LayoutDoc,
   cloneDoc,
   compAt,
   countByType,
   createDefaultDoc,
   makeId,
+  normalizeEarthTier,
   normalizeName,
   pitAnchor,
 } from '../core/model'
@@ -81,7 +84,8 @@ export class LayoutStore {
     this.emit()
   }
 
-  add(type: CompType, cell: Cell): OpResult {
+  /** 新增组件；地球是城镇的装扮，通过 earthTier 指定阶数 */
+  add(type: CompType, cell: Cell, earthTier?: EarthTier): OpResult {
     if (type === 'pit' && this.doc.comps.some((c) => c.type === 'pit')) {
       return { ok: false, message: '熊坑已存在，全局唯一' }
     }
@@ -90,7 +94,11 @@ export class LayoutStore {
 
     const next = cloneDoc(this.doc)
     const comp: any = { id: makeId(), type, c: cell.c, r: cell.r }
-    if (type === 'town') comp.name = ''
+    if (type === 'town') {
+      comp.name = ''
+      const tier = earthTier ? normalizeEarthTier(earthTier) : null
+      if (tier) comp.earthTier = tier
+    }
     next.comps.push(comp)
     this.selectedId = comp.id
     this.commit(next)
@@ -125,17 +133,34 @@ export class LayoutStore {
     return { ok: true }
   }
 
-  rename(id: string, name: string): OpResult {
+  /** 城镇改名 + 装扮（阶数）一次性提交；tier 为 null 表示普通城镇 */
+  setTown(id: string, name: string, tier: EarthTier | null): OpResult {
     const comp = this.doc.comps.find((c) => c.id === id)
-    if (!comp || comp.type !== 'town') return { ok: false, message: '仅城镇可命名' }
+    if (!comp || comp.type !== 'town') return { ok: false, message: '仅城镇可编辑装扮' }
     const clean = normalizeName(name)
-    if ((comp.name || '') === clean) return { ok: true }
+    const nextTier = tier ? normalizeEarthTier(tier) : null
+    const currentTier = comp.earthTier == null ? null : comp.earthTier
+    const sameName = (comp.name || '') === clean
+    const sameTier = currentTier === nextTier
+    if (sameName && sameTier) return { ok: true }
 
     const next = cloneDoc(this.doc)
     const target = next.comps.find((c) => c.id === id)
-    if (target) target.name = clean
+    if (target) {
+      target.name = clean
+      if (nextTier) target.earthTier = nextTier
+      else delete target.earthTier
+    }
     this.commit(next)
     return { ok: true }
+  }
+
+  /** 切换地球加成范围的画布显示模式 */
+  setEarthRangeMode(mode: EarthRangeMode): void {
+    if (this.doc.earthRangeMode === mode) return
+    const next = cloneDoc(this.doc)
+    next.earthRangeMode = mode
+    this.commit(next)
   }
 
   /** 清空画布：移除除熊坑外的全部组件，熊坑位置保留 */

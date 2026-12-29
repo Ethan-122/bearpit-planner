@@ -56,6 +56,75 @@ export function drawIcon(
   ctx.restore()
 }
 
+/**
+ * 地球（城镇装扮）矢量兜底：美术资源未加载时使用。
+ * 三档递进：一二阶基础球体；三四五阶加光环；六阶加放射光冠。
+ */
+export function drawEarth(ctx: any, cx: number, cy: number, size: number, tier: number): void {
+  const s = size
+  const t = Math.max(1, Math.min(6, tier))
+  const colors = ['#06b6d4', '#3b82f6', '#8b5cf6', '#d946ef', '#f43f5e', '#f59e0b']
+  const c = colors[t - 1]
+  ctx.save()
+  ctx.translate(cx, cy)
+
+  // 底部投影
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)'
+  ctx.beginPath()
+  ctx.ellipse(0, s * 0.34, s * 0.40, s * 0.14, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 光环（三阶起）
+  if (t >= 3) {
+    ctx.strokeStyle = c
+    ctx.globalAlpha = 0.55
+    ctx.lineWidth = Math.max(1, s * 0.04)
+    ctx.beginPath()
+    ctx.ellipse(0, s * 0.02, s * 0.52, s * 0.19, -0.35, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
+
+  // 放射光冠（六阶）
+  if (t >= 6) {
+    ctx.strokeStyle = c
+    ctx.lineWidth = Math.max(1, s * 0.03)
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 * i) / 8
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(a) * s * 0.30, Math.sin(a) * s * 0.30)
+      ctx.lineTo(Math.cos(a) * s * 0.56, Math.sin(a) * s * 0.56)
+      ctx.stroke()
+    }
+  }
+
+  // 球体半径：六阶略大（用查表避免三元与小数点相邻被压缩成 ?.）
+  const SPHERE_RADIUS = [0.28, 0.28, 0.28, 0.28, 0.28, 0.30]
+  const r = s * SPHERE_RADIUS[t - 1]
+  ctx.fillStyle = c
+  ctx.beginPath()
+  ctx.arc(0, 0, r, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 高光
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)'
+  ctx.beginPath()
+  ctx.arc(-r * 0.32, -r * 0.34, r * 0.30, 0, Math.PI * 2)
+  ctx.fill()
+
+  // 经纬线
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)'
+  ctx.lineWidth = Math.max(0.6, s * 0.012)
+  ctx.beginPath()
+  ctx.ellipse(0, 0, r * 0.62, r, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.ellipse(0, 0, r, r * 0.34, 0, 0, Math.PI * 2)
+  ctx.stroke()
+
+  ctx.restore()
+}
+
 /* ============================================================
  * 熊坑：环形城墙 + 中央陷坑（3×3）
  * 核心识别：环形城墙

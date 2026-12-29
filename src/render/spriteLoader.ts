@@ -4,24 +4,30 @@
  * 小程序 canvas 2d 的 Image 必须由对应 canvas 的 createImage() 创建，
  * 所以交互画布与导出离屏画布各持一套缓存。
  */
-import { CompType } from '../core/model'
+import { SpriteKey } from '../core/model'
 import pitSrc from '../assets/comps/pit.png'
 import bannerSrc from '../assets/comps/banner.png'
 import townSrc from '../assets/comps/city2.png'
 import mineSrc from '../assets/comps/mine.png'
 import mountainSrc from '../assets/comps/mountain.png'
 import waterSrc from '../assets/comps/water.png'
+import earth1Src from '../assets/comps/earth1.png'
+import earth2Src from '../assets/comps/earth2.png'
+import earth3Src from '../assets/comps/earth3.png'
 
-const SOURCES: Record<CompType, string> = {
+const SOURCES: Record<SpriteKey, string> = {
   pit: pitSrc,
   flag: bannerSrc,
   town: townSrc,
   mine: mineSrc,
   mountain: mountainSrc,
   water: waterSrc,
+  earth1: earth1Src,
+  earth2: earth2Src,
+  earth3: earth3Src,
 }
 
-const ALL_TYPES: CompType[] = ['pit', 'flag', 'town', 'mine', 'mountain', 'water']
+const ALL_KEYS: SpriteKey[] = ['pit', 'flag', 'town', 'mine', 'mountain', 'water', 'earth1', 'earth2', 'earth3']
 
 /** 拿到的 src 需要转成小程序可读取的包内路径 */
 function toCanvasPath(src: string): string {
@@ -65,7 +71,7 @@ export function loadSprites(canvas: any): Promise<void> {
     return null
   }
 
-  const tasks = ALL_TYPES.map(
+  const tasks = ALL_KEYS.map(
     (type) =>
       new Promise<void>((resolve) => {
         const img = createImage()
@@ -94,10 +100,10 @@ export function loadSprites(canvas: any): Promise<void> {
 
 /** 渲染器取图：未加载完返回 null，调用方退回矢量图标 */
 export function getSprite(canvas: any) {
-  return (type: CompType): any => {
+  return (key: SpriteKey): any => {
     const entry = findEntry(canvas)
     if (!entry) return null
-    const img = entry.images[type]
+    const img = entry.images[key]
     if (!img) return null
     if (typeof img.complete === 'boolean' && !img.complete) return null
     return img.width > 0 && img.height > 0 ? img : null

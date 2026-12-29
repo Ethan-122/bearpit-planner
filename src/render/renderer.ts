@@ -2,17 +2,32 @@
  * 场景渲染 —— 画布实时渲染与图片导出共用同一函数（F-8 一致性的结构保障）
  * 绘制顺序：背景 → 网格底盘 → 势力蒙版 → 网格线 → 中心格 → 组件实体 → 选中/预览 → 图标与名称（水平正向）
  */
-import { Cell, COMP_SPECS, CompType, LayoutDoc, displayName } from '../core/model'
+import {
+  Cell,
+  COMP_SPECS,
+  CompType,
+  EarthTier,
+  LayoutDoc,
+  SpriteKey,
+  displayName,
+  earthRadius,
+  earthTierLabel,
+  isEarth,
+  spriteKeyOf,
+  typeLabel,
+} from '../core/model'
 import { maskCellsOfFlag } from '../core/mask'
 import { CELL, Size, ViewTransform, Y_SQUEEZE, compCenterWorld, worldToScreen } from '../core/coords'
-import { COLORS, FONT_FAMILY } from './theme'
-import { drawIcon } from './sprites'
+import { COLORS, EARTH_RANGE_ALPHA, EARTH_RANGE_COLORS, FONT_FAMILY } from './theme'
+import { drawEarth, drawIcon } from './sprites'
 
 export interface DragPreview {
   type: CompType
   c: number
   r: number
   valid: boolean
+  /** 地球预览时的阶数（决定美术与范围） */
+  tier?: EarthTier
 }
 
 interface MaskCache {
@@ -59,6 +74,84 @@ function getMaskCache(doc: LayoutDoc): MaskCache {
   return maskCache
 }
 
+interface EarthRange {
+  /** key = c*128+r → 该格生效的最高阶（重叠时高阶覆盖低阶） */
+  byTier: Map<EarthTier, Cell[]>
+}
+
+let earthRangeDoc: LayoutDoc | null = null
+let earthRangeCache: EarthRange | null = null
+
+/** 按 doc 引用缓存地球范围，逐格取最高阶，保证重叠区只有一种颜色、不能同时吃多份加成 */
+function getEarthRange(doc: LayoutDoc): EarthRange {
+  if (earthRangeDoc === doc && earthRangeCache) return earthRangeCache
+  const owners = new Map<number, EarthTier>()
+  doc.comps.forEach((comp) => {
+    if (!isEarth(comp) || comp.earthTier == null) return
+    const tier = comp.earthTier
+    const rad = earthRadius(tier)
+    const spec = COMP_SPECS.town
+    const c0 = Math.max(0, comp.c - rad)
+    const r0 = Math.max(0, comp.r - rad)
+    const c1 = Math.min(doc.gridN - 1, comp.c + spec.w - 1 + rad)
+    const r1 = Math.min(doc.gridN - 1, comp.r + spec.h - 1 + rad)
+    for (let c = c0; c <= c1; c++) {
+      for (let r = r0; r <= r1; r++) {
+        const k = c * 128 + r
+        const prev = owners.get(k)
+        if (prev === undefined || tier > prev) owners.set(k, tier)
+      }
+    }
+  })
+  const byTier = new Map<EarthTier, Cell[]>()
+  owners.forEach((tier, k) => {
+    const cell = { c: Math.floor(k / 128), r: k % 128 }
+    const list = byTier.get(tier)
+    if (list) list.push(cell)
+    else byTier.set(tier, [cell])
+  })
+  earthRangeDoc = doc
+  earthRangeCache = { byTier }
+  return earthRangeCache
+}
+
+/** 单个地球自身的范围格（选中模式只看它自己，不受其他高阶抢占） */
+function cellsOfEarth(comp: { c: number; r: number; earthTier?: EarthTier }, gridN: number): Cell[] {
+  if (comp.earthTier == null) return []
+  const rad = earthRadius(comp.earthTier)
+  const spec = COMP_SPECS.town
+  const cells: Cell[] = []
+  const c0 = Math.max(0, comp.c - rad)
+  const r0 = Math.max(0, comp.r - rad)
+  const c1 = Math.min(gridN - 1, comp.c + spec.w - 1 + rad)
+  const r1 = Math.min(gridN - 1, comp.r + spec.h - 1 + rad)
+  for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) cells.push({ c, r })
+  return cells
+}
+
+function drawEarthRanges(ctx: any, doc: LayoutDoc, scene: Scene, half: number): void {
+  const mode = doc.earthRangeMode
+  if (mode === 'hidden') return
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(-half, -half, doc.gridN * CELL, doc.gridN * CELL)
+  ctx.clip()
+  ctx.globalAlpha = EARTH_RANGE_ALPHA
+  const paint = (tier: EarthTier, cells: Cell[]) => {
+    ctx.fillStyle = EARTH_RANGE_COLORS[tier - 1]
+    cells.forEach((cell) => ctx.fillRect(-half + cell.c * CELL, -half + cell.r * CELL, CELL, CELL))
+  }
+  if (mode === 'selected') {
+    const sel = doc.comps.find((c) => c.id === scene.selectionId)
+    if (sel && isEarth(sel) && sel.earthTier != null) {
+      paint(sel.earthTier, cellsOfEarth(sel, doc.gridN))
+    }
+  } else {
+    getEarthRange(doc).byTier.forEach((cells, tier) => paint(tier, cells))
+  }
+  ctx.restore()
+}
+
 export interface Scene {
   doc: LayoutDoc
   view: ViewTransform
@@ -74,7 +167,7 @@ export interface RenderOptions {
   /** 拖动/缩放过程中的降级绘制：跳过城镇名文字，松手后再补全 */
   simplified?: boolean
   /** 取组件美术图片；未就绪时返回 null，退回矢量图标 */
-  sprite?: (type: CompType) => any
+  sprite?: (key: SpriteKey) => any
   /** 城镇名字号放大倍数（导出时用，1 = 与屏幕一致） */
   nameBoost?: number
   /** 导出用「色块城镇」：城镇不再贴美术图，改为按与熊坑的距离填充圈层色，名字居中突出 */
@@ -175,6 +268,15 @@ const SPRITE_WIDTH_SCALE: Record<CompType, number> = {
  *  取 1/6：底面到下两边约 1/3 网格单位。按单格计算（与占格数无关），
  *  这样 3×3 熊坑与 1×1 组件具有相同的贴地深度。 */
 const BASE_OFFSET_FRAC = 1 / 6
+
+/** 城镇名称字号系数：[普通, 色块模式] */
+const NAME_SIZE_FACTORS = [0.34, 0.46]
+
+/** 地球美术下移系数：[非地球, 地球]，让平台更贴合格子 */
+const EARTH_DROP_FACTORS = [0, 0.07]
+
+/** 地球素材缩放：[其他, 一二阶]，一二阶素材占画幅更满，略缩小以与高阶视觉一致 */
+const EARTH_KEY_SCALE = [1, 0.9]
 export function renderScene(
   ctx: any,
   scene: Scene,
@@ -229,6 +331,9 @@ export function renderScene(
     ctx.stroke()
     ctx.restore()
   }
+
+  // 地球加成范围：仅编辑画布绘制（导出 interactive=false，不画范围）
+  if (interactive) drawEarthRanges(ctx, doc, scene, half)
 
   // 网格线
   ctx.strokeStyle = COLORS.gridLine
@@ -323,7 +428,7 @@ export function renderScene(
   items.forEach((item) => {
     // 色块样式下不贴城镇/矿场美术图，避免遮住名字
     if (opts.ringBlocks && (item.comp.type === 'town' || item.comp.type === 'mine')) return
-    drawCompVisual(ctx, item.comp.type, COMP_SPECS[item.comp.type], item.pt, view.scale, sprite)
+    drawCompVisual(ctx, item.comp, COMP_SPECS[item.comp.type], item.pt, view.scale, sprite)
   })
 
   if (interactive && scene.preview) {
@@ -333,7 +438,7 @@ export function renderScene(
     const pt = worldToScreen(center.x, center.y, view, viewport)
     ctx.save()
     ctx.globalAlpha = 0.62
-    drawCompVisual(ctx, p.type, spec, pt, view.scale, sprite)
+    drawCompVisual(ctx, { type: p.type, earthTier: p.tier }, spec, pt, view.scale, sprite)
     ctx.restore()
   }
 
@@ -341,7 +446,12 @@ export function renderScene(
   // 拖动/缩放过程中跳过文字排版，松手后由调用方补一次完整绘制
   if (!opts.simplified) {
     items.forEach((item) => {
-      if (item.comp.type === 'town' || (opts.ringBlocks && item.comp.type === 'mine')) {
+      const isMine = opts.ringBlocks && item.comp.type === 'mine'
+      if (item.comp.type !== 'town' && !isMine) return
+      // 画布上的地球：默认空名字时不画「未命名」底板，只保留等级角标
+      const earth = isEarth(item.comp) && !opts.ringBlocks
+      const named = !!(item.comp.name || '').trim()
+      if (!earth || named) {
         drawTownName(
           ctx,
           item.comp,
@@ -351,6 +461,9 @@ export function renderScene(
           opts.nameBoost,
           !!opts.ringBlocks,
         )
+      }
+      if (earth && item.comp.earthTier != null) {
+        drawEarthBadge(ctx, item.comp.earthTier, item.pt, view.scale)
       }
     })
   }
@@ -363,13 +476,15 @@ export function renderScene(
  */
 function drawCompVisual(
   ctx: any,
-  type: CompType,
+  comp: { type: CompType; earthTier?: EarthTier },
   spec: { w: number; h: number },
   pt: { x: number; y: number },
   scale: number,
-  sprite: ((type: CompType) => any) | undefined,
+  sprite: ((key: SpriteKey) => any) | undefined,
 ): void {
-  const img = sprite ? sprite(type) : null
+  const type = comp.type
+  const key = spriteKeyOf(comp)
+  const img = sprite ? sprite(key) : null
   if (img) {
     // 占格菱形的屏幕外接方框宽度
     const blockW = ((spec.w + spec.h) * CELL * Math.SQRT2) / 2 * scale
@@ -380,19 +495,28 @@ function drawCompVisual(
     // 未压缩时的图片宽度：底面宽度 = 格块宽度 × 贴合比例
     const naturalW = (blockW * (SPRITE_FILL[type] || 1)) / baseFrac
     // 横向压缩只影响宽度；高度仍按未压缩宽度计算 → 降宽不降高
-    const imgW = naturalW * (SPRITE_WIDTH_SCALE[type] || 1)
-    const imgH = naturalW * (img.height / img.width)
+    const earthScale = EARTH_KEY_SCALE[key === 'earth1' ? 1 : 0]
+    const imgW = naturalW * (SPRITE_WIDTH_SCALE[type] || 1) * earthScale
+    const imgH = naturalW * (img.height / img.width) * earthScale
     // 统一纵向落位：底面中心下移 1/6 单格高度 → 距网格下两边约 1/3 格单位
     const offset = SPRITE_OFFSET[type] || { x: 0, y: 0 }
     const baseCenterX = pt.x + blockW * offset.x
     const baseCenterY = pt.y + cellH * BASE_OFFSET_FRAC + blockW * offset.y
     // 图片底部即底面菱形底端，底面中心在其上方 底面宽度/4 处
-    const bottom = baseCenterY + (imgW * baseFrac) / 4
+    // 地球美术的平台底缘略高于内容边界，整体下移一点使其贴合格子
+    const earthDrop = imgH * EARTH_DROP_FACTORS[key.indexOf('earth') === 0 ? 1 : 0]
+    const bottom = baseCenterY + (imgW * baseFrac) / 4 + earthDrop
     ctx.drawImage(img, baseCenterX - imgW / 2, bottom - imgH, imgW, imgH)
     return
   }
   const iconSize = Math.min(spec.w, spec.h) * CELL * scale * 0.78
-  if (iconSize > 6) drawIcon(ctx, type, pt.x, pt.y, iconSize)
+  if (iconSize > 6) {
+    if (isEarth(comp) && comp.earthTier != null) {
+      drawEarth(ctx, pt.x, pt.y, iconSize, comp.earthTier)
+    } else {
+      drawIcon(ctx, type, pt.x, pt.y, iconSize)
+    }
+  }
 }
 
 /** 城镇名称：始终排在组件中心（气泡压在建筑上也优先显示） */
@@ -405,9 +529,10 @@ function drawTownName(
   boost = 1,
   block = false,
 ): void {
-  const text = comp.type === 'mine' ? '联盟矿场' : displayName(comp as any)
+  // 城镇用用户命名（未命名为「未命名」），矿场等无命名组件用规格表里的固定名称
+  const text = comp.type === 'town' ? displayName(comp as any) : typeLabel(comp.type)
   // 色块样式下没有深色底板，字号可以更大；断行宽度用 2×2 菱形在屏幕上的横向对角线
-  const baseSize = Math.max(8, CELL * (block ? 0.46 : 0.34) * scale)
+  const baseSize = Math.max(8, CELL * NAME_SIZE_FACTORS[block ? 1 : 0] * scale)
   const maxWidth = block
     ? wCells * CELL * Math.SQRT2 * scale * 0.72
     : wCells * CELL * scale * 0.86
@@ -447,6 +572,26 @@ function drawTownName(
   shownLines.forEach((l, i) => {
     ctx.fillText(l, pt.x, startY + i * lineH)
   })
+  ctx.restore()
+}
+
+/** 地球等级角标：画在建筑上方的小胶囊（仅画布，导出不画） */
+function drawEarthBadge(ctx: any, tier: EarthTier, pt: { x: number; y: number }, scale: number): void {
+  const fontSize = Math.max(8, CELL * 0.22 * scale)
+  const text = earthTierLabel(tier)
+  ctx.save()
+  ctx.font = `bold ${fontSize}px ${FONT_FAMILY}`
+  const w = ctx.measureText(text).width + fontSize * 0.9
+  const h = fontSize * 1.5
+  const x = pt.x - w / 2
+  const y = pt.y - h - CELL * 0.52 * scale
+  ctx.fillStyle = EARTH_RANGE_COLORS[tier - 1]
+  roundedRect(ctx, x, y, w, h, h / 2)
+  ctx.fill()
+  ctx.fillStyle = '#0f172a'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, pt.x, y + h / 2)
   ctx.restore()
 }
 

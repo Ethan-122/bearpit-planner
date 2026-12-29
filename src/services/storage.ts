@@ -64,10 +64,13 @@ export function loadPlans(): (PlanSlot | null)[] {
     return empty.map((_, i) => {
       const item = arr && arr[i]
       if (!item || !item.doc) return null
+      // 迁移失败（数据损坏/旧格式）视为空槽，避免把 null 文档交给画布层
+      const doc = migrateDoc(item.doc)
+      if (!doc) return null
       return {
         name: item.name || `方案${i + 1}`,
         savedAt: Number(item.savedAt) || 0,
-        doc: migrateDoc(item.doc),
+        doc,
       }
     })
   } catch (e) {

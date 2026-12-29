@@ -15,7 +15,19 @@ import {
   worldToScreen,
   zoomAt,
 } from '../../core/coords'
-import { Cell, CompType, LayoutDoc, compAt, createDefaultDoc } from '../../core/model'
+import {
+  Cell,
+  CompType,
+  EarthTier,
+  LayoutDoc,
+  PaletteKey,
+  SpriteKey,
+  compAt,
+  createDefaultDoc,
+  earthTierLabel,
+  isEarth,
+  typeLabel,
+} from '../../core/model'
 import { validatePlacement } from '../../core/rules'
 import { GestureMachine } from '../../core/gesture'
 import { DragPreview, renderScene } from '../../render/renderer'
@@ -32,15 +44,17 @@ import {
   savePlans,
   setDraftDirty,
 } from '../../services/storage'
-import { buildExportImage, openAlbumSetting, saveToAlbum } from '../../services/exporter'
 import { SHARE_CODE_SAFE_LEN, decodeDoc, encodeDoc } from '../../services/shareCode'
+import { useLayoutExport } from '../../hooks/useLayoutExport'
 import TopBar from '../../components/TopBar'
 import Toolbar from '../../components/Toolbar'
 import PlacePalette from '../../components/PlacePalette'
 import NameDialog from '../../components/NameDialog'
 import SettingsSheet from '../../components/SettingsSheet'
+import DisplaySheet from '../../components/DisplaySheet'
 import PlanSheet from '../../components/PlanSheet'
 import GuideSheet from '../../components/GuideSheet'
+import Landing from '../../components/Landing'
 import './index.scss'
 
 const GUIDE_SEEN_KEY = 'bearpit_guide_seen'
@@ -48,6 +62,8 @@ const GUIDE_SEEN_KEY = 'bearpit_guide_seen'
 interface DragState {
   id: string
   type: CompType
+  /** 地球拖着走时保留阶数 */
+  tier?: EarthTier
   offsetC: number
   offsetR: number
   cell: Cell
@@ -91,7 +107,7 @@ export default function Index() {
   const canvasNodeRef = useRef<any>(null)
   const dprRef = useRef(1)
   const ctxRef = useRef<any>(null)
-  const spriteGetterRef = useRef<((type: CompType) => any) | null>(null)
+  const spriteGetterRef = useRef<((key: SpriteKey) => any) | null>(null)
   const previewRef = useRef<DragPreview | null>(null)
   const dragRef = useRef<DragState | null>(null)
   const pinchRef = useRef<{ scale0: number; worldMidX: number; worldMidY: number } | null>(null)
@@ -100,30 +116,52 @@ export default function Index() {
   const [tick, setTick] = useState(0)
   const [entered, setEntered] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
+  const [displayOpen, setDisplayOpen] = useState(false)
   const pendingRef = useRef<Cell | null>(null)
   const [pendingCell, setPendingState] = useState<Cell | null>(null)
+  const pendingKeyRef = useRef<PaletteKey | null>(null)
+  const [pendingKey, setPendingKeyState] = useState<PaletteKey | null>(null)
+  const pendingTierRef = useRef<EarthTier | null>(null)
+  const [pendingTier, setPendingTierState] = useState<EarthTier | null>(null)
+
+  /** 按「目标格 + 组件 + 阶数」重建落位虚影；地球未选阶时不出虚影 */
+  const syncPreview = () => {
+    const cell = pendingRef.current
+    const key = pendingKeyRef.current
+    const tier = pendingTierRef.current
+    if (!cell || !key || (key === 'earth' && !tier)) {
+      previewRef.current = null
+      return
+    }
+    const type: CompType = key === 'earth' ? 'town' : key
+    const check = validatePlacement(store.doc, type, cell)
+    previewRef.current = {
+      type,
+      c: cell.c,
+      r: cell.r,
+      valid: check.ok,
+      tier: key === 'earth' ? (tier as EarthTier) : undefined,
+    }
+  }
+
+  const resetPlacement = () => {
+    pendingKeyRef.current = null
+    pendingTierRef.current = null
+    setPendingKeyState(null)
+    setPendingTierState(null)
+    previewRef.current = null
+  }
+
   const setPending = (c: Cell | null) => {
     pendingRef.current = c
     setPendingState(c)
-    if (c) {
-      const type = pendingTypeRef.current
-      if (type) {
-        const check = validatePlacement(store.doc, type, c)
-        previewRef.current = { type, c: c.c, r: c.r, valid: check.ok }
-      }
-    } else {
-      pendingTypeRef.current = null
-      setPendingTypeState(null)
-      previewRef.current = null
-    }
+    if (!c) resetPlacement()
+    else syncPreview()
   }
-  const pendingTypeRef = useRef<CompType | null>(null)
-  const [pendingType, setPendingTypeState] = useState<CompType | null>(null)
+
   const [nameTargetId, setNameTargetId] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
-  const [exporting, setExporting] = useState(false)
-  const [exportPreview, setExportPreview] = useState<string | null>(null)
   const [plans, setPlans] = useState<(PlanSlot | null)[]>(loadPlans)
   const [planSheetOpen, setPlanSheetOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
@@ -216,7 +254,7 @@ export default function Index() {
     const ctx = ctxRef.current
     if (!ctx) return
     // 虚影出现后，空格高亮不再显示，避免抢夺注意力
-    const focus = pendingTypeRef.current ? null : pendingRef.current
+    const focus = pendingKeyRef.current ? null : pendingRef.current
     renderScene(
       ctx,
       {
@@ -270,6 +308,14 @@ export default function Index() {
     if (!message) return
     Taro.showToast({ title: message, icon: 'none', duration: 1800 })
   }
+
+  // 导出流程（生成图片 / 保存相册 / 权限兜底）已独立为 hook
+  const {
+    exporting,
+    preview: exportPreview,
+    clearPreview: clearExportPreview,
+    handleExport,
+  } = useLayoutExport(() => store.doc, toast)
 
   /**
    * 用布局框尺寸同步画布：位图尺寸必须与 CSS 显示尺寸成 dpr 比例，
@@ -392,12 +438,13 @@ export default function Index() {
         dragRef.current = {
           id: comp.id,
           type: comp.type,
+          tier: comp.earthTier,
           offsetC: cell.c - comp.c,
           offsetR: cell.r - comp.r,
           cell: { c: comp.c, r: comp.r },
           valid: true,
         }
-        previewRef.current = { type: comp.type, c: comp.c, r: comp.r, valid: true }
+        previewRef.current = { type: comp.type, c: comp.c, r: comp.r, valid: true, tier: comp.earthTier }
         store.select(comp.id)
         setPending(null)
         refresh()
@@ -411,7 +458,7 @@ export default function Index() {
         const check = validatePlacement(store.doc, drag.type, target, drag.id)
         drag.cell = target
         drag.valid = check.ok
-        previewRef.current = { type: drag.type, c: target.c, r: target.r, valid: check.ok }
+        previewRef.current = { type: drag.type, c: target.c, r: target.r, valid: check.ok, tier: drag.tier }
         // 与平移一致：合帧重绘 + 降级绘制（跳过城镇名排版），丢手后补一次完整画面
         interactingRef.current = true
         scheduleDraw()
@@ -478,12 +525,7 @@ export default function Index() {
   useEffect(() => {
     const onStoreChange = (event: { doc: LayoutDoc }) => {
       // 若有待确认的组件，文档变化后需重新校验虚影是否仍可放置
-      const type = pendingTypeRef.current
-      const cell = pendingRef.current
-      if (type && cell) {
-        const check = validatePlacement(event.doc, type, cell)
-        previewRef.current = { type, c: cell.c, r: cell.r, valid: check.ok }
-      }
+      syncPreview()
       refresh()
       if (event.doc !== lastSavedDocRef.current) {
         lastSavedDocRef.current = event.doc
@@ -573,10 +615,10 @@ export default function Index() {
 
   // 待确认组件变化时，同步手势机的放置模式：有虚影时单指拖动虚影，否则正常平移/点击
   useEffect(() => {
-    if (gestureRef.current) {
-      gestureRef.current.setPlacementMode(!!pendingType)
-    }
-  }, [pendingType])
+    if (!gestureRef.current) return
+    const ready = !!pendingKey && !(pendingKey === 'earth' && !pendingTier)
+    gestureRef.current.setPlacementMode(ready)
+  }, [pendingKey, pendingTier])
 
   const restoreCheckedRef = useRef(false)
 
@@ -701,38 +743,56 @@ export default function Index() {
 
   const gesture = () => gestureRef.current!
 
-  const pickType = (type: CompType) => {
+  /** 选中调色板条目；地球先不带阶数，等待选阶 */
+  const pickKey = (key: PaletteKey) => {
     const cell = pendingRef.current
     if (!cell) return
-    pendingTypeRef.current = type
-    setPendingTypeState(type)
-    const check = validatePlacement(store.doc, type, cell)
-    previewRef.current = { type, c: cell.c, r: cell.r, valid: check.ok }
+    pendingKeyRef.current = key
+    pendingTierRef.current = null
+    setPendingKeyState(key)
+    setPendingTierState(null)
+    syncPreview()
+    refresh()
+  }
+
+  /** 地球选择等级后接入预览 */
+  const pickTier = (tier: EarthTier) => {
+    pendingTierRef.current = tier
+    setPendingTierState(tier)
+    syncPreview()
     refresh()
   }
 
   /** 确认放置：此时才真正调用 store.add（内部做碰撞校验） */
   const confirmPlacement = () => {
     const cell = pendingRef.current
-    const type = pendingTypeRef.current
-    if (!cell || !type) return
-    const res = store.add(type, cell)
+    const key = pendingKeyRef.current
+    if (!cell || !key) return
+    if (key === 'earth' && !pendingTierRef.current) return
+    const type: CompType = key === 'earth' ? 'town' : key
+    const tier = key === 'earth' ? (pendingTierRef.current as EarthTier) : undefined
+    const res = store.add(type, cell, tier)
     if (!res.ok) {
       toast(res.message)
       return
     }
-    pendingTypeRef.current = null
-    setPendingTypeState(null)
-    previewRef.current = null
+    resetPlacement()
     setPending(null)
     refresh()
   }
 
-  /** 取消当前组件选择，回到组件列表（不清空选中格） */
-  const cancelPlacement = () => {
-    pendingTypeRef.current = null
-    setPendingTypeState(null)
-    previewRef.current = null
+  /** 面板「返回」：地球已选阶时退回选阶，否则退回组件列表 */
+  const backPlacement = () => {
+    if (pendingKeyRef.current === 'earth' && pendingTierRef.current) {
+      pendingTierRef.current = null
+      setPendingTierState(null)
+    } else {
+      pendingKeyRef.current = null
+      setPendingKeyState(null)
+      pendingTierRef.current = null
+      setPendingTierState(null)
+    }
+    syncPreview()
     refresh()
   }
 
@@ -961,64 +1021,6 @@ export default function Index() {
     })
   }
 
-  /** 相册权限被拒时引导去设置页开启（拒绝后系统不会再弹授权框，只能走 openSetting） */
-  const askOpenAlbumSetting = () =>
-    new Promise<boolean>((resolve) => {
-      Taro.showModal({
-        title: '需要相册权限',
-        content: '保存图片需要「添加到相册」权限。点击「去设置」开启后会自动重新保存。',
-        confirmText: '去设置',
-        cancelText: '取消',
-        success: (r) => {
-          if (!r.confirm) {
-            resolve(false)
-            return
-          }
-          openAlbumSetting().then(resolve).catch(() => resolve(false))
-        },
-        fail: () => resolve(false),
-      })
-    })
-
-  const doExport = async () => {
-    setExporting(true)
-    try {
-      const image = await buildExportImage(store.doc)
-      if (image.tempFilePath) {
-        let res = await saveToAlbum(image)
-        if (!res.ok && res.denied) {
-          const go = await askOpenAlbumSetting()
-          if (!go) {
-            toast('未获得相册权限，稍后可重新导出')
-            return
-          }
-          res = await saveToAlbum(image)
-        }
-        toast(res.ok ? '已保存到相册' : res.message || '保存失败')
-      } else if (image.dataUrl) {
-        setExportPreview(image.dataUrl)
-      }
-    } catch (e: any) {
-      toast(String(e && e.message ? e.message : '导出失败'))
-    } finally {
-      setExporting(false)
-    }
-  }
-
-  /** 导出前先确认，避免误触直接写入相册 */
-  const handleExport = () => {
-    if (exporting) return
-    Taro.showModal({
-      title: '导出为图片',
-      content: '将当前布局导出为图片并保存到手机相册，是否继续？',
-      confirmText: '保存',
-      cancelText: '取消',
-      success: (r) => {
-        if (r.confirm) void doExport()
-      },
-    })
-  }
-
   const selection = store.doc.comps.find((c) => c.id === store.selectedId)
   const nameTarget = store.doc.comps.find((c) => c.id === nameTargetId)
 
@@ -1067,6 +1069,7 @@ export default function Index() {
         townCount={store.townCount}
         saveStatus={saveStatus}
         dirty={dirty}
+        onDisplay={() => setDisplayOpen(true)}
         onBack={() => {
           setPending(null)
           guardUnsaved(
@@ -1101,10 +1104,12 @@ export default function Index() {
       {pendingCell && (
         <PlacePalette
           cell={pendingCell}
-          pendingType={pendingType}
-          onPick={pickType}
+          pendingKey={pendingKey}
+          pendingTier={pendingTier}
+          onPick={pickKey}
+          onPickTier={pickTier}
           onConfirm={confirmPlacement}
-          onBack={cancelPlacement}
+          onBack={backPlacement}
           onCancel={() => {
             setPending(null)
             refresh()
@@ -1115,9 +1120,11 @@ export default function Index() {
       {nameTarget && (
         <NameDialog
           initial={nameTarget.name || ''}
+          isEarth={isEarth(nameTarget)}
+          tier={nameTarget.earthTier || null}
           onCancel={() => setNameTargetId(null)}
-          onConfirm={(name) => {
-            store.rename(nameTarget.id, name)
+          onConfirm={(name, tier) => {
+            store.setTown(nameTarget.id, name, tier)
             setNameTargetId(null)
             refresh()
           }}
@@ -1137,12 +1144,28 @@ export default function Index() {
         />
       )}
 
+      {displayOpen && (
+        <DisplaySheet
+          earthRangeMode={store.doc.earthRangeMode}
+          showMask={store.doc.showMask}
+          onEarthRangeMode={(mode) => {
+            store.setEarthRangeMode(mode)
+            refresh()
+          }}
+          onToggleMask={() => {
+            store.toggleMask()
+            refresh()
+          }}
+          onClose={() => setDisplayOpen(false)}
+        />
+      )}
+
       {exportPreview && (
-        <View className='export-mask' onClick={() => setExportPreview(null)}>
+        <View className='export-mask' onClick={clearExportPreview}>
           <View className='export-card' onClick={(e) => e.stopPropagation()}>
             <View className='export-card__head'>
               <Text className='export-card__title'>导出预览</Text>
-              <Text className='export-card__close' onClick={() => setExportPreview(null)}>
+              <Text className='export-card__close' onClick={clearExportPreview}>
                 关闭
               </Text>
             </View>
@@ -1153,7 +1176,12 @@ export default function Index() {
       )}
 
       {tick >= 0 && selection && !pendingCell && (
-        <Text className='selection-tip'>已选中：{selection.type === 'pit' ? '熊坑' : selection.type === 'flag' ? '联盟旗帜' : selection.type === 'town' ? '城镇' : selection.type === 'mine' ? '联盟矿场' : selection.type === 'mountain' ? '山体' : '水域'}</Text>
+        <Text className='selection-tip'>
+          已选中：
+          {isEarth(selection) && selection.earthTier != null
+            ? `地球·${earthTierLabel(selection.earthTier)}`
+            : typeLabel(selection.type)}
+        </Text>
       )}
 
       {planSheetOpen && (
@@ -1176,48 +1204,7 @@ export default function Index() {
 
       {guideOpen && <GuideSheet onClose={() => setGuideOpen(false)} />}
 
-      {!entered && (
-        <View className='landing'>
-          {/* 顶部问候区 */}
-          <View className='landing__hero'>
-            <View className='landing__hero-text'>
-              <Text className='landing__hero-title'>热爱生活，热爱游戏</Text>
-              <Text className='landing__hero-sub'>又是为爱发电的一天 ~</Text>
-            </View>
-            <View className='landing__avatar'>
-              <Text className='landing__avatar-emoji'>🐻</Text>
-            </View>
-          </View>
-
-          {/* 功能入口气泡 */}
-          <View className='landing__cards'>
-            <View className='landing__card landing__card--primary' onClick={handleEnter}>
-              <View className='landing__card-icon landing__card-icon--bear'>
-                <Text className='landing__card-emoji'>🐻</Text>
-              </View>
-              <View className='landing__card-body'>
-                <Text className='landing__card-title'>熊坑规划</Text>
-                <Text className='landing__card-desc'>等轴测布局 · 圈层配色 · 高清导出</Text>
-              </View>
-              <View className='landing__card-arrow'>›</View>
-            </View>
-
-            <View className='landing__card landing__card--disabled'>
-              <View className='landing__card-icon landing__card-icon--tool'>
-                <Text className='landing__card-emoji'>🎨</Text>
-              </View>
-              <View className='landing__card-body'>
-                <Text className='landing__card-title'>图案设计</Text>
-                <Text className='landing__card-desc'>旗帜设计 · 创意图案</Text>
-              </View>
-              <View className='landing__card-badge'>开发中</View>
-            </View>
-          </View>
-
-          {/* 底部声明 */}
-          <Text className='landing__foot'>玩家自制工具</Text>
-        </View>
-      )}
+      {!entered && <Landing onEnter={handleEnter} />}
     </View>
   )
 }

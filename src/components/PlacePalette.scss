@@ -59,6 +59,10 @@
       background: rgba(180, 83, 9, 0.14);
     }
 
+    &--earth {
+      background: rgba(99, 102, 241, 0.16);
+    }
+
     &--mountain {
       background: rgba(120, 113, 108, 0.16);
     }
@@ -66,6 +70,75 @@
     &--water {
       background: rgba(14, 165, 233, 0.14);
     }
+  }
+
+  /* 山体/水域堆叠列：两格上下放置，占一列宽度 */
+  &__stack {
+    flex: 1;
+    margin: 0 6rpx;
+    display: flex;
+    flex-direction: column;
+    gap: 8rpx;
+  }
+
+  &__stack-item {
+    flex: 1;
+    min-height: 44rpx;
+    border-radius: 12rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__stack-label {
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #0f172a;
+  }
+
+  /* 地球选阶 */
+  &__tier-title {
+    margin-bottom: 10rpx;
+  }
+
+  &__tier-title-text {
+    font-size: 24rpx;
+    color: #475569;
+  }
+
+  &__tier {
+    flex: 1;
+    height: 96rpx;
+    margin: 0 6rpx;
+    border-radius: 16rpx;
+    background: #eef2ff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  &__tier-name {
+    font-size: 26rpx;
+    font-weight: 600;
+    color: #4338ca;
+  }
+
+  &__tier-size {
+    margin-top: 2rpx;
+    font-size: 20rpx;
+    color: #6366f1;
+  }
+
+  &__back-row {
+    margin-top: 12rpx;
+    padding: 8rpx 4rpx;
+    align-self: flex-start;
+  }
+
+  &__back-text {
+    font-size: 24rpx;
+    color: #0ea5e9;
   }
 
   &__label {
