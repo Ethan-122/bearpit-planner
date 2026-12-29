@@ -1,6 +1,6 @@
 {
   "name": "bearpit-planner",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "displayName": "熊坑规划工具",
   "description": "《无尽冬日》玩家自制联盟熊坑迁城点位布局规划工具（非官方），支持菱形网格画布手动排布与图片导出。",
