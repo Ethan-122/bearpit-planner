@@ -1,75 +1,79 @@
-.sheet-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  background: rgba(15, 23, 42, 0.32);
-  display: flex;
-  align-items: flex-end;
+@use '../styles/tokens' as *;
+
+.set-section {
+  margin-top: $s-4;
 }
 
-.sheet {
-  width: 100%;
-  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
-  border-radius: 24rpx 24rpx 0 0;
-  background: #ffffff;
+.set-label {
+  display: block;
+  font-size: $f-md;
+  color: $c-text-2;
+}
 
-  &__title {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #0f172a;
-  }
+/* 分段选择器（网格 / 地球范围 / 旗帜范围共用） */
+.set-seg {
+  display: flex;
+  margin-top: $s-2;
 
-  &__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-top: 24rpx;
-  }
-
-  &__label {
-    font-size: 26rpx;
-    color: #334155;
-  }
-
-  &__grids {
-    display: flex;
-    margin-top: 12rpx;
-  }
-
-  &__grid {
+  &__item {
     flex: 1;
-    height: 80rpx;
-    margin: 0 6rpx;
-    border-radius: 12rpx;
-    background: #f1f5f9;
+    height: 76rpx;
+    margin-right: $s-2;
+    border-radius: $r-sm;
+    background: $c-surface-2;
     display: flex;
     align-items: center;
     justify-content: center;
 
+    &:last-child {
+      margin-right: 0;
+    }
+
     &--active {
-      background: rgba(14, 165, 233, 0.16);
-      border: 2rpx solid #0ea5e9;
+      background: $c-primary;
     }
   }
 
-  &__grid-text {
-    font-size: 24rpx;
-    color: #334155;
+  &__text {
+    font-size: $f-sm;
+    color: $c-text-2;
+
+    .set-seg__item--active & {
+      color: $c-text-inverse;
+      font-weight: 600;
+    }
+  }
+}
+
+/* 操作列表 */
+.set-actions {
+  margin-top: $s-5;
+  border-top: 1rpx solid $c-border;
+}
+
+.set-action {
+  height: 92rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1rpx solid $c-border;
+
+  &:active {
+    opacity: 0.7;
   }
 
-  &__close {
-    margin-top: 28rpx;
-    height: 88rpx;
-    border-radius: 14rpx;
-    background: #0ea5e9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  &__text {
+    font-size: $f-md;
+    color: $c-text-2;
+
+    &--danger {
+      color: $c-danger;
+    }
   }
 
-  &__close-text {
-    font-size: 28rpx;
-    color: #ffffff;
-    font-weight: 600;
+  &__arrow {
+    font-size: $f-xl;
+    color: $c-text-4;
+    line-height: 1;
   }
 }

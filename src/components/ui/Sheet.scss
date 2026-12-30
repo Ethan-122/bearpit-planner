@@ -1,0 +1,57 @@
+@use '../../styles/tokens' as *;
+
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: $z-sheet;
+  background: $c-overlay;
+  display: flex;
+  align-items: flex-end;
+}
+
+.sheet {
+  width: 100%;
+  max-height: 84vh;
+  padding: $s-6 $s-6 calc($s-6 + env(safe-area-inset-bottom));
+  border-radius: $r-xl $r-xl 0 0;
+  background: $c-surface;
+  overflow-y: auto;
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: $s-4;
+  }
+
+  &__title {
+    font-size: $f-lg;
+    font-weight: 600;
+    color: $c-text-1;
+  }
+
+  &__hint {
+    font-size: $f-xxs;
+    color: $c-text-3;
+  }
+
+  &__close {
+    margin-top: $s-5;
+    height: 88rpx;
+    border-radius: $r-sm;
+    background: $c-primary;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      background: $c-primary-strong;
+    }
+  }
+
+  &__close-text {
+    font-size: $f-lg;
+    color: $c-text-inverse;
+    font-weight: 600;
+  }
+}

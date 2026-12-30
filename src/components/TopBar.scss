@@ -1,105 +1,76 @@
+@use '../styles/tokens' as *;
+
+/* 沉浸式导航：背景用「顶部实色 → 底部透明」的渐变，让画布从下方透出 */
 .topbar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14rpx 24rpx;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 1rpx 0 0 rgba(100, 116, 139, 0.18);
+  z-index: $z-bar;
+  padding-left: $s-3;
+  /* 仅按钮可点，其余区域让画布手势穿透 */
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(238, 243, 248, 0.98) 0%,
+    rgba(238, 243, 248, 0.9) 62%,
+    rgba(238, 243, 248, 0) 100%
+  );
 
-  &__left {
+  &__row {
     display: flex;
     align-items: center;
   }
 
   &__back {
-    width: 56rpx;
-    height: 56rpx;
-    margin-right: 8rpx;
+    width: 64rpx;
+    height: 64rpx;
+    flex-shrink: 0;
     border-radius: 50%;
-    background: #f1f5f9;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
     display: flex;
     align-items: center;
     justify-content: center;
+    pointer-events: auto;
+
+    &:active {
+      background: $c-surface-2;
+    }
   }
 
   &__back-text {
     font-size: 40rpx;
     font-weight: 600;
-    color: #475569;
+    color: $c-text-2;
     line-height: 1;
     margin-top: -4rpx;
   }
 
   &__title {
+    margin-left: $s-2;
     display: flex;
     flex-direction: column;
+    justify-content: center;
+    min-width: 0;
   }
 
   &__name {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #0f172a;
-  }
-
-  &__claim {
-    font-size: 20rpx;
-    color: #94a3b8;
-  }
-
-  &__stats {
-    display: flex;
-    align-items: center;
-  }
-
-  &__display {
-    padding: 10rpx 22rpx;
-    margin-right: 16rpx;
-    border-radius: 999rpx;
-    background: linear-gradient(135deg, #6366f1 0%, #0ea5e9 100%);
-    box-shadow: 0 6rpx 14rpx rgba(59, 130, 246, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    &:active {
-      opacity: 0.85;
-      transform: scale(0.96);
-    }
-  }
-
-  &__display-text {
-    font-size: 22rpx;
-    font-weight: 600;
-    color: #ffffff;
+    font-size: $f-lg;
+    font-weight: 700;
+    color: $c-text-1;
     letter-spacing: 1rpx;
+    line-height: 1.2;
   }
 
-  &__stat {
-    font-size: 22rpx;
-    color: #475569;
-    margin-left: 16rpx;
-  }
-
-  &__save {
-    font-size: 20rpx;
-    margin-left: 16rpx;
-    color: #94a3b8;
-
-    &--saved {
-      color: #10b981;
-    }
-
-    &--error {
-      color: #ef4444;
-    }
+  &__meta {
+    margin-top: 2rpx;
+    font-size: $f-xxs;
+    color: $c-text-3;
+    letter-spacing: 0.5rpx;
 
     &--dirty {
-      color: #f59e0b;
+      color: $c-warning;
     }
   }
 }

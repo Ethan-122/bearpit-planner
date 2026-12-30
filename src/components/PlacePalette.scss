@@ -2,11 +2,12 @@
   position: fixed;
   left: 0;
   right: 0;
-  /* 紧贴工具栏上方（工具栏高 88rpx + 上下 12rpx 内边距 + 安全区） */
-  bottom: calc(112rpx + env(safe-area-inset-bottom));
+  /* 紧贴工具栏上方（工具栏高 88rpx + 上下 12rpx 内边距 + 安全区）
+     再向下压 1rpx 与工具栏重叠，消除像素取整留下的细缝 */
+  bottom: calc(111rpx + env(safe-area-inset-bottom));
   z-index: 30;
   padding: 16rpx 20rpx;
-  background: rgba(255, 255, 255, 0.98);
+  background: #ffffff;
   box-shadow: 0 -8rpx 24rpx rgba(15, 23, 42, 0.12);
 
   &__head {
@@ -22,9 +23,18 @@
   }
 
   &__cancel {
-    padding: 4rpx 16rpx;
-    border-radius: 16rpx;
+    min-width: 96rpx;
+    height: 56rpx;
+    padding: 0 24rpx;
+    border-radius: 28rpx;
     background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:active {
+      background: #e2e8f0;
+    }
   }
 
   &__cancel-text {

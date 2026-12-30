@@ -1,40 +1,60 @@
+@use '../styles/tokens' as *;
+
 .toolbar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 20;
+  z-index: $z-bar;
   display: flex;
   align-items: center;
-  padding: 12rpx 16rpx calc(12rpx + env(safe-area-inset-bottom));
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 -1rpx 0 0 rgba(100, 116, 139, 0.18);
+  padding: $s-2 $s-3 calc($s-2 + env(safe-area-inset-bottom));
+  background: #ffffff;
+  /* 不用 1rpx 实线：它正好落在放置面板与工具栏的接缝处，会显出一道缝 */
+  box-shadow: 0 -2rpx 12rpx rgba(15, 23, 42, 0.06);
 
   &__item {
     flex: 1;
     height: 88rpx;
     margin: 0 6rpx;
-    border-radius: 14rpx;
-    background: #f1f5f9;
+    border-radius: $r-sm;
+    background: $c-surface-2;
     display: flex;
     align-items: center;
     justify-content: center;
 
+    &:active {
+      background: #e2e8f0;
+    }
+
     &--disabled {
       opacity: 0.4;
+
+      &:active {
+        background: $c-surface-2;
+      }
     }
 
     &--primary {
-      background: #0ea5e9;
+      flex: 1.5;
+      background: $c-primary;
+
+      &:active {
+        background: $c-primary-strong;
+      }
     }
   }
 
   &__text {
-    font-size: 24rpx;
-    color: #334155;
+    font-size: $f-sm;
+    color: $c-text-2;
+
+    &--danger {
+      color: $c-danger;
+    }
 
     &--primary {
-      color: #ffffff;
+      color: $c-text-inverse;
       font-weight: 600;
     }
   }

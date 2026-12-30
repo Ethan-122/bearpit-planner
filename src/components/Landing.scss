@@ -4,7 +4,7 @@
   z-index: 80;
   display: flex;
   flex-direction: column;
-  padding: calc(env(safe-area-inset-top) + 80rpx) 48rpx calc(env(safe-area-inset-bottom) + 60rpx);
+  padding: 0 48rpx calc(env(safe-area-inset-bottom) + 60rpx);
   background: linear-gradient(165deg, #e0ecf7 0%, #f4f8fc 35%, #ffffff 100%);
 
   /* —— 顶部问候区 —— */

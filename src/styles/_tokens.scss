@@ -1,0 +1,62 @@
+// 设计令牌：颜色 / 圆角 / 间距 / 字号 / 阴影 / 层级
+// 所有视觉常量集中在此，组件通过 `@use '../styles/tokens' as *;` 使用，
+// 改主色或圆角只需改这里，避免散落在各 scss。
+
+// —— 颜色 ——
+$c-primary: #0ea5e9;
+$c-primary-strong: #0284c7;
+$c-accent: #6366f1;
+$c-success: #10b981;
+$c-danger: #ef4444;
+$c-warning: #f59e0b;
+
+$c-text-1: #0f172a;
+$c-text-2: #475569;
+/* 提示文字：加深到约 4.7:1，满足小字 WCAG AA */
+$c-text-3: #64748b;
+/* 纯装饰（箭头等），不承载信息 */
+$c-text-4: #94a3b8;
+$c-text-inverse: #ffffff;
+
+$c-bg: #eef3f8;
+$c-surface: #ffffff;
+$c-surface-2: #f1f5f9;
+$c-border: rgba(100, 116, 139, 0.18);
+$c-overlay: rgba(15, 23, 42, 0.32);
+$c-overlay-strong: rgba(15, 23, 42, 0.5);
+
+// —— 圆角 ——
+$r-sm: 12rpx;
+$r-md: 16rpx;
+$r-lg: 20rpx;
+$r-xl: 24rpx;
+$r-pill: 999rpx;
+
+// —— 间距 ——
+$s-1: 8rpx;
+$s-2: 12rpx;
+$s-3: 16rpx;
+$s-4: 20rpx;
+$s-5: 24rpx;
+$s-6: 28rpx;
+$s-7: 32rpx;
+
+// —— 字号 ——
+$f-xxs: 20rpx;
+$f-xs: 22rpx;
+$f-sm: 24rpx;
+$f-md: 26rpx;
+$f-lg: 30rpx;
+$f-xl: 36rpx;
+
+// —— 阴影 ——
+$shadow-card: 0 2rpx 8rpx rgba(15, 23, 42, 0.04), 0 16rpx 40rpx rgba(15, 23, 42, 0.08);
+$shadow-sheet: 0 -8rpx 24rpx rgba(15, 23, 42, 0.12);
+
+// —— 层级 ——
+$z-canvas-fx: 10;
+$z-bar: 20;
+$z-palette: 30;
+$z-sheet: 50;
+$z-dialog: 60;
+$z-landing: 80;

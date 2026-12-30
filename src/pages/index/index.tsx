@@ -51,7 +51,6 @@ import Toolbar from '../../components/Toolbar'
 import PlacePalette from '../../components/PlacePalette'
 import NameDialog from '../../components/NameDialog'
 import SettingsSheet from '../../components/SettingsSheet'
-import DisplaySheet from '../../components/DisplaySheet'
 import PlanSheet from '../../components/PlanSheet'
 import GuideSheet from '../../components/GuideSheet'
 import Landing from '../../components/Landing'
@@ -116,7 +115,6 @@ export default function Index() {
   const [tick, setTick] = useState(0)
   const [entered, setEntered] = useState(false)
   const [guideOpen, setGuideOpen] = useState(false)
-  const [displayOpen, setDisplayOpen] = useState(false)
   const pendingRef = useRef<Cell | null>(null)
   const [pendingCell, setPendingState] = useState<Cell | null>(null)
   const pendingKeyRef = useRef<PaletteKey | null>(null)
@@ -1069,7 +1067,6 @@ export default function Index() {
         townCount={store.townCount}
         saveStatus={saveStatus}
         dirty={dirty}
-        onDisplay={() => setDisplayOpen(true)}
         onBack={() => {
           setPending(null)
           guardUnsaved(
@@ -1093,10 +1090,7 @@ export default function Index() {
           refresh()
         }}
         onDelete={handleDelete}
-        onClear={handleClear}
-        onReset={handleReset}
         onSettings={() => setSettingsOpen(true)}
-        onGuide={() => setGuideOpen(true)}
         onExport={handleExport}
         onPlans={() => setPlanSheetOpen(true)}
       />
@@ -1135,28 +1129,20 @@ export default function Index() {
         <SettingsSheet
           gridN={store.doc.gridN}
           showMask={store.doc.showMask}
+          earthRangeMode={store.doc.earthRangeMode}
           onPickGrid={handlePickGrid}
           onToggleMask={() => {
             store.toggleMask()
             refresh()
           }}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-
-      {displayOpen && (
-        <DisplaySheet
-          earthRangeMode={store.doc.earthRangeMode}
-          showMask={store.doc.showMask}
           onEarthRangeMode={(mode) => {
             store.setEarthRangeMode(mode)
             refresh()
           }}
-          onToggleMask={() => {
-            store.toggleMask()
-            refresh()
-          }}
-          onClose={() => setDisplayOpen(false)}
+          onGuide={() => setGuideOpen(true)}
+          onClear={handleClear}
+          onReset={handleReset}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
 

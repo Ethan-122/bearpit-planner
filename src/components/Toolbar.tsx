@@ -9,10 +9,7 @@ interface Props {
   onUndo: () => void
   onRedo: () => void
   onDelete: () => void
-  onClear: () => void
-  onReset: () => void
   onSettings: () => void
-  onGuide: () => void
   onExport: () => void
   onPlans: () => void
 }
@@ -21,6 +18,7 @@ function item(disabled: boolean) {
   return `toolbar__item${disabled ? ' toolbar__item--disabled' : ''}`
 }
 
+/** 底部操作栏：常用编辑 + 设置，导出为唯一主操作 */
 export default function Toolbar(props: Props) {
   return (
     <View className='toolbar'>
@@ -34,19 +32,10 @@ export default function Toolbar(props: Props) {
         <Text className='toolbar__text'>重做</Text>
       </View>
       <View className={item(!props.hasSelection)} onClick={props.onDelete}>
-        <Text className='toolbar__text'>删除</Text>
+        <Text className={`toolbar__text${props.hasSelection ? ' toolbar__text--danger' : ''}`}>删除</Text>
       </View>
       <View className='toolbar__item' onClick={props.onSettings}>
         <Text className='toolbar__text'>设置</Text>
-      </View>
-      <View className='toolbar__item' onClick={props.onGuide}>
-        <Text className='toolbar__text'>指南</Text>
-      </View>
-      <View className='toolbar__item' onClick={props.onClear}>
-        <Text className='toolbar__text'>清空</Text>
-      </View>
-      <View className='toolbar__item' onClick={props.onReset}>
-        <Text className='toolbar__text'>新建</Text>
       </View>
       <View
         className={`toolbar__item toolbar__item--primary${props.exporting ? ' toolbar__item--disabled' : ''}`}

@@ -1,91 +1,49 @@
-.guide-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  background: rgba(15, 23, 42, 0.4);
-  display: flex;
-  align-items: flex-end;
+@use '../styles/tokens' as *;
+
+.guide-list {
+  margin-top: $s-2;
 }
 
-.guide {
-  width: 100%;
-  max-height: 78vh;
-  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
-  border-radius: 24rpx 24rpx 0 0;
-  background: #ffffff;
+.guide-item {
   display: flex;
-  flex-direction: column;
+  padding: $s-4 0;
+  border-bottom: 1rpx solid $c-surface-2;
 
-  &__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &__index {
+    width: 40rpx;
+    height: 40rpx;
+    flex-shrink: 0;
+    margin-right: $s-2;
+    border-radius: 50%;
+    background: rgba(14, 165, 233, 0.12);
+    font-size: $f-xxs;
+    font-weight: 600;
+    color: $c-primary;
+    line-height: 40rpx;
+    text-align: center;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
   }
 
   &__title {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #0f172a;
-  }
-
-  &__close {
-    width: 56rpx;
-    height: 56rpx;
-    border-radius: 50%;
-    background: #f1f5f9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  &__close-text {
-    font-size: 36rpx;
-    line-height: 1;
-    color: #64748b;
-  }
-
-  &__list {
-    margin-top: 20rpx;
-    overflow-y: auto;
-  }
-
-  &__item {
-    padding: 20rpx 0;
-    border-bottom: 1rpx solid #f1f5f9;
-
-    &:last-child {
-      border-bottom: none;
-    }
-  }
-
-  &__item-title {
     display: block;
-    font-size: 26rpx;
+    font-size: $f-md;
     font-weight: 600;
-    color: #0ea5e9;
+    color: $c-text-1;
   }
 
-  &__item-desc {
+  &__desc {
     display: block;
     margin-top: 6rpx;
-    font-size: 24rpx;
-    line-height: 1.5;
-    color: #475569;
-  }
-
-  &__done {
-    margin-top: 24rpx;
-    height: 88rpx;
-    border-radius: 14rpx;
-    background: #0ea5e9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  &__done-text {
-    font-size: 28rpx;
-    color: #ffffff;
-    font-weight: 600;
+    font-size: $f-sm;
+    line-height: 1.55;
+    color: $c-text-2;
   }
 }

@@ -1,70 +1,8 @@
-.plan-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(15, 23, 42, 0.32);
-  display: flex;
-  align-items: flex-end;
-}
-
-.plan-sheet {
-  width: 100%;
-  padding: 28rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
-  border-radius: 24rpx 24rpx 0 0;
-  background: #ffffff;
-
-  &__head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-  }
-
-  &__title {
-    font-size: 30rpx;
-    font-weight: 600;
-    color: #0f172a;
-  }
-
-  &__hint {
-    font-size: 20rpx;
-    color: #94a3b8;
-  }
-
-  &__import {
-    margin-top: 20rpx;
-    height: 72rpx;
-    border-radius: 12rpx;
-    border: 1rpx dashed #0ea5e9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  &__import-text {
-    font-size: 24rpx;
-    color: #0ea5e9;
-  }
-
-  &__close {
-    margin-top: 24rpx;
-    height: 88rpx;
-    border-radius: 14rpx;
-    background: #0ea5e9;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  &__close-text {
-    font-size: 28rpx;
-    color: #ffffff;
-    font-weight: 600;
-  }
-}
+@use '../styles/tokens' as *;
 
 .plan-row {
-  padding: 20rpx 0;
-  border-bottom: 1rpx solid #eef2f6;
+  padding: $s-4 0;
+  border-bottom: 1rpx solid $c-border;
 
   &__info {
     display: flex;
@@ -72,49 +10,72 @@
   }
 
   &__name {
-    font-size: 26rpx;
+    font-size: $f-md;
     font-weight: 600;
-    color: #0f172a;
+    color: $c-text-1;
   }
 
   &__meta {
     margin-top: 6rpx;
-    font-size: 20rpx;
-    color: #94a3b8;
+    font-size: $f-xxs;
+    color: $c-text-3;
   }
 
   &__acts {
     display: flex;
     justify-content: flex-end;
-    margin-top: 14rpx;
+    margin-top: $s-3;
   }
 }
 
 .plan-btn {
   height: 64rpx;
-  margin-left: 12rpx;
-  padding: 0 24rpx;
-  border-radius: 12rpx;
-  background: #f1f5f9;
+  margin-left: $s-2;
+  padding: 0 $s-4;
+  border-radius: $r-sm;
+  background: $c-surface-2;
   display: flex;
   align-items: center;
   justify-content: center;
 
+  &:active {
+    opacity: 0.75;
+  }
+
   &--primary {
-    background: #0ea5e9;
+    background: $c-primary;
   }
 
   &__text {
-    font-size: 22rpx;
-    color: #334155;
+    font-size: $f-xs;
+    color: $c-text-2;
 
     &--primary {
-      color: #ffffff;
+      color: $c-text-inverse;
       font-weight: 600;
     }
 
     &--danger {
-      color: #ef4444;
+      color: $c-danger;
     }
+  }
+}
+
+.plan-import {
+  margin-top: $s-4;
+  height: 76rpx;
+  border-radius: $r-sm;
+  border: 1rpx dashed $c-primary;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    background: rgba(14, 165, 233, 0.06);
+  }
+
+  &__text {
+    font-size: $f-sm;
+    color: $c-primary;
   }
 }

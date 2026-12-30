@@ -1,4 +1,5 @@
 import { View, Text } from '@tarojs/components'
+import { useSystemInsets } from '../hooks/useSystemInsets'
 import './Landing.scss'
 
 interface Props {
@@ -11,8 +12,11 @@ interface Props {
  * 独立组件，新增功能入口只需在此扩展，不牵动画布页逻辑。
  */
 export default function Landing({ onEnter }: Props) {
+  const { statusBarHeight, navBarHeight } = useSystemInsets()
+  // 起始页没有自绘导航，但右上角仍有微信胶囊，内容需从胶囊下方开始，避免重合
+  const paddingTop = statusBarHeight + navBarHeight + 24
   return (
-    <View className='landing'>
+    <View className='landing' style={{ paddingTop: `${paddingTop}px` }}>
       {/* 顶部问候区 */}
       <View className='landing__hero'>
         <View className='landing__hero-text'>
