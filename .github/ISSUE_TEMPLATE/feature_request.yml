@@ -1,0 +1,39 @@
+name: 功能建议
+description: 提出新的组件、交互或导出需求
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 你遇到的场景
+      description: 你在规划什么、哪一步不顺手，比「希望加个功能」更有用
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你希望的方案
+      placeholder: 例如：希望能给旗帜加备注，导出时显示备注首字
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternative
+    attributes:
+      label: 现有做法与替代方案（可选）
+    validations:
+      required: false
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - 画布交互
+        - 组件与规则
+        - 导出图片
+        - 方案与分享
+        - 界面与设置
+    validations:
+      required: true

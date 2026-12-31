@@ -1,0 +1,66 @@
+name: 缺陷反馈
+description: 报告一个可以复现的问题
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量把「怎么操作 → 出现什么 → 期望什么」写清楚，
+        视觉问题请附图，涉及布局请附方案码（方案 → 复制分享码），这样我能直接复现。
+
+  - type: dropdown
+    id: scene
+    attributes:
+      label: 问题出现在哪里
+      options:
+        - 起始页
+        - 画布编辑（放置 / 拖动 / 缩放）
+        - 方案管理（保存 / 载入 / 分享码）
+        - 导出图片
+        - 设置 / 操作指南
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 进入熊坑规划，网格选 31
+        2. 放一个城镇在 (5,5)
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果与实际结果
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      description: 手机型号、微信版本；如果是开发者工具，写工具版本即可
+      placeholder: iPhone 15 / 微信 8.0.50
+    validations:
+      required: true
+
+  - type: input
+    id: share-code
+    attributes:
+      label: 方案码（可选）
+      description: 在「方案」里复制的 BP1 开头的字符串，便于精确复现
+      placeholder: BP1.t.1....
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图 / 补充说明（可选）
+    validations:
+      required: false
