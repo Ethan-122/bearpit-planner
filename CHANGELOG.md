@@ -5,6 +5,23 @@
 
 每个版本对应一个 git 标签，可用 `git show v1.5.2` 查看当次改动的完整 diff。
 
+## [1.6.1] - 2026-12-31
+
+### Added
+
+- H5 演示站点：把 H5 构建产物部署为公网可访问页面，用于在非微信环境体验画布（保存相册 / 微信分享 / 云端方案不支持）
+- README 增加「立即体验」「技术亮点」「代码阅读路线」与 Mermaid 架构图
+- `npm run lint`（ESLint + Stylelint），并接入 CI
+
+### Changed
+
+- Stylelint 补齐 `postcss-scss` 解析，并逐条记录与小程序环境冲突的规则取舍（`rpx` 单位、BEM 类名、传统 `rgba()` 写法）
+- CI 的 `check` job 增加代码风格检查
+
+### Removed
+
+- `project.private.config.json` 移出版本控制（微信开发者工具本地私有配置，按官方约定不入库）
+
 ## [1.6.0] - 2026-12-31
 
 ### Added

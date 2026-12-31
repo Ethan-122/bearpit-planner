@@ -16,6 +16,36 @@
 > [构建、测试与真机调试](./docs/build-and-debug.md) ·
 > [变更记录](./CHANGELOG.md)
 
+## 立即体验
+
+- **网页版演示**（无需微信）：<https://37t2xmkq7gbpchx9g7n.traesite.cn>
+  拖动 / 缩放、放组件、看势力范围与地球加成、改网格、导出预览都能用；
+  保存到相册、微信分享、云端方案依赖小程序原生能力，网页版不可用。
+- **小程序正式版**：微信「搜一搜」搜索 **熊坑规划工具** 即可进入。
+
+## 技术亮点
+
+| 亮点 | 具体做法 |
+| --- | --- |
+| 自研等轴测坐标体系 | 菱形水平 : 垂直 = 1.43 : 1（游戏内实测）；`rotate45` / `unrotate45` 与 `worldToScreen` / `screenToWorld` 严格互逆，命中测试、拖拽、缩放锚点共用同一套数学。曾定位到「触摸 `clientX` 与布局框基准不一致」造成的比例偏移，改为只认画布坐标后彻底消除 |
+| 单一渲染入口 | 实时画布、落位虚影、导出图共用 `renderScene`，视觉一致性由结构保证；导出按 3× 超采样、最长边限制 3200px，圈层色块与免责声明一次绘制完成 |
+| 方案码编解码 | 布局压成纯文本 `BP1.*`，约 6 字节/组件；超过 900 字节分享卡片安全线自动降级；11 项校验（前缀 / 校验和 / 规格 / 越界 / 重叠 / 熊坑唯一 / 名称长度…）拒绝一切脏数据，绝不部分载入 |
+| 性能与体积治理 | 手势合帧（同帧多次移动只重绘一次）、势力范围覆盖集合缓存、DPR 上限 2、拖动期间降级绘制；素材压缩到 360px / 128 色，小程序主包 1.65 MB → 553 KB |
+| 工程化 | 42 条纯逻辑单元测试（Node 直跑，零测试框架依赖）、ESLint + Stylelint、GitHub Actions 跑类型检查 / 单测 / 构建 / 产物语法检查 |
+
+```mermaid
+flowchart TB
+  page["pages/index<br/>手势分发 · 命令组装"] --> comp["components<br/>顶栏 / 工具栏 / 抽屉"]
+  page --> store["store<br/>状态唯一持有者 + 撤销栈"]
+  page --> svc["services<br/>本地缓存 / 导出 / 方案码"]
+  store --> rules["core/rules<br/>落位校验"]
+  store --> core["core<br/>模型 / 坐标 / 旗帜覆盖"]
+  svc --> core
+  svc --> render["render/renderer<br/>renderScene"]
+  render --> core
+```
+
+
 ## 功能
 
 **画布**：菱形网格（水平 : 垂直 ≈ 1.43 : 1，与游戏内实测一致），四档规格 21 / 31 / 41 / 51，默认 31；
@@ -75,11 +105,24 @@ AppID 已配置为 `wx625449c4d1f4beee`。细节与常见坑见 [构建与调试
 
 ```bash
 npm run typecheck     # 类型检查
+npm run lint          # ESLint + Stylelint
 npm test              # 纯逻辑层 42 条断言
 npm run check:bundle  # 扫描产物里的 ?. 与 ??（微信预览不支持）
 ```
 
-`.github/workflows/ci.yml` 在每次推送与 PR 时跑：`check`（类型检查 + 单测）、`build`（小程序构建 + 产物语法检查）。
+`.github/workflows/ci.yml` 在每次推送与 PR 时跑：`check`（类型检查 + lint + 单测）、`build`（小程序构建 + 产物语法检查）。
+
+## 代码阅读路线
+
+想快速判断代码质量，按顺序看这 5 个文件即可，每个都不长：
+
+1. `src/core/model.ts` — 数据模型与组件规格表，全局唯一事实来源
+2. `src/core/rules.ts` — 落位校验：越界 / 与他物重叠 / 地形冲突
+3. `src/core/coords.ts` — 菱形网格的坐标变换与命中测试
+4. `src/render/renderer.ts` — 单一渲染入口，实时画布与导出共用
+5. `src/store/store.ts` — 编辑命令与 30 步撤销栈
+
+再往下读：[docs/architecture.md](./docs/architecture.md) 有分层与依赖方向说明。
 
 ## 目录结构
 
@@ -115,7 +158,7 @@ bearpit-planner/
 
 ## 版本
 
-当前版本 **v1.6.0**，逐版变更见 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本 **v1.6.1**，逐版变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ```bash
 git tag -l                     # 查看全部版本标签

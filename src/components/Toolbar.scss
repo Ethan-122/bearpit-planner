@@ -10,6 +10,7 @@
   align-items: center;
   padding: $s-2 $s-3 calc($s-2 + env(safe-area-inset-bottom));
   background: #ffffff;
+
   /* 不用 1rpx 实线：它正好落在放置面板与工具栏的接缝处，会显出一道缝 */
   box-shadow: 0 -2rpx 12rpx rgba(15, 23, 42, 0.06);
 

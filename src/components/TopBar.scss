@@ -8,6 +8,7 @@
   right: 0;
   z-index: $z-bar;
   padding-left: $s-3;
+
   /* 仅按钮可点，其余区域让画布手势穿透 */
   pointer-events: none;
   background: linear-gradient(

@@ -2,6 +2,7 @@
   position: fixed;
   left: 0;
   right: 0;
+
   /* 紧贴工具栏上方（工具栏高 88rpx + 上下 12rpx 内边距 + 安全区）
      再向下压 1rpx 与工具栏重叠，消除像素取整留下的细缝 */
   bottom: calc(111rpx + env(safe-area-inset-bottom));

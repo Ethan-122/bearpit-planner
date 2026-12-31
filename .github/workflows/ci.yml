@@ -25,6 +25,8 @@ jobs:
         run: npm ci
       - name: 类型检查
         run: npm run typecheck
+      - name: 代码风格检查
+        run: npm run lint
       - name: 单测
         run: npm test
 

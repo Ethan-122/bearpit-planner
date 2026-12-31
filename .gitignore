@@ -1,6 +1,8 @@
 dist/
 .test-build/
 deploy_versions/
+# 微信开发者工具的本地私有配置（libVersion、编译开关等），按官方约定不入库
+project.private.config.json
 .temp/
 .rn_temp/
 node_modules/
